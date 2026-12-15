@@ -1,0 +1,52 @@
+import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from "react-router-dom";
+import { AuthProvider, useAuth } from "./lib/auth";
+import Login from "./pages/Login";
+import Market from "./pages/Market";
+import Backtest from "./pages/Backtest";
+import Tax from "./pages/Tax";
+import Portfolio from "./pages/Portfolio";
+
+const NAV = [
+  { to: "/", label: "시세" },
+  { to: "/portfolio", label: "포트폴리오" },
+  { to: "/backtest", label: "백테스트" },
+  { to: "/tax", label: "절세" },
+];
+
+function Layout() {
+  const { user, loading, logout } = useAuth();
+  if (loading) return <div className="center muted">확인 중</div>;
+  if (!user) return <Navigate to="/login" replace />;
+  return (
+    <div className="shell">
+      <aside>
+        <div className="brand">laughtale</div>
+        <nav>{NAV.map((n) => <NavLink key={n.to} to={n.to} end>{n.label}</NavLink>)}</nav>
+        <div className="user">
+          <span>{user.username}</span>
+          <button className="link" onClick={logout}>로그아웃</button>
+        </div>
+      </aside>
+      <main><Outlet /></main>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route element={<Layout />}>
+            <Route path="/" element={<Market />} />
+            <Route path="/portfolio" element={<Portfolio />} />
+            <Route path="/backtest" element={<Backtest />} />
+            <Route path="/tax" element={<Tax />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}

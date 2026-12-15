@@ -1,0 +1,46 @@
+# 개인 데스크탑(Windows + Docker Desktop) 서버 구성
+#   docker compose up -d --build   → http://localhost:8080
+#   최초 사용자: docker compose exec api laughtale create-user <아이디> --admin
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: laughtale
+      POSTGRES_USER: laughtale
+      POSTGRES_PASSWORD: ${LT_DB_PASSWORD:?LT_DB_PASSWORD 를 .env 에 설정}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U laughtale"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      LT_DATABASE_URL: postgresql+psycopg://laughtale:${LT_DB_PASSWORD}@db:5432/laughtale
+    depends_on:
+      db: { condition: service_healthy }
+
+  scheduler:
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    restart: unless-stopped
+    command: ["laughtale", "scheduler"]
+    env_file: .env
+    environment:
+      LT_DATABASE_URL: postgresql+psycopg://laughtale:${LT_DB_PASSWORD}@db:5432/laughtale
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: { context: ., dockerfile: docker/web.Dockerfile }
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on: [api]
+
+volumes:
+  pgdata:

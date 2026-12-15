@@ -1,0 +1,41 @@
+# 설계
+
+## 목표
+- 1순위: 본인이 매일 잘 쓰는 도구 (자산 현황, 절세, 전략 검증)
+- 2순위: 범용성 (자산군, 시장, 증권사 추가가 쉬움)
+- 3순위: 향후 서비스화 가능 (다중 사용자, 공개 가입 스위치)
+
+## 계층
+
+| 계층 | 위치 | 역할 | 의존 |
+|---|---|---|---|
+| 화면 | `web/` | 로그인, 시세, 포트폴리오, 백테스트, 절세 | API |
+| API | `api/` | 입출력 검증, 인증, 모듈 호출 | 모듈, data, auth |
+| 모듈 | `modules/*` | 계산 로직 (순수 함수 위주, 테스트 쉬움) | core |
+| 데이터 | `data/` | 시세 provider + DB 캐시 | core, db |
+| 계좌 연동 | `brokers/` | 증권사별 보유, 현금 조회 | core |
+| 저장소 | `db/` | 사용자, 계좌, 종목, 거래 원장, 시세 캐시 | |
+
+## 데이터 흐름
+1. 화면에서 종목 선택 → `GET /api/market/bars?provider=..&symbol=..`
+2. `data/prices.get_bars` 가 DB 캐시 확인 → 모자란 구간만 provider 호출 → 저장
+3. 스케줄러가 장 마감 후(국내 16시, 미국 다음날 7시) 관심 종목 미리 갱신
+
+## 주요 결정
+- 보유 현황은 저장하지 않고 거래 원장(transactions)에서 계산 → 단일 진실 원천. 증권사 동기화 결과는 원장과 대조용
+- 시세 캐시는 받은 구간을 통째로 교체 → 장중에 저장된 당일 봉도 장 마감 후 갱신
+- 인증: argon2 해시, JWT 를 httpOnly + SameSite=Lax 쿠키로. 같은 IP+아이디 5회 실패 시 5분 잠금. 공개 가입은 기본 꺼짐
+- DB: 운영 PostgreSQL, 개발 SQLite (같은 SQLAlchemy 모델). 스키마 안정 후 Alembic 마이그레이션 도입
+- 차트: TradingView lightweight-charts (Apache 2.0, 상업 이용 가능, 화면에 TradingView 로고 표기 조건)
+- 색상: 한국식 (상승 빨강, 하락 파랑)
+
+## 배포 (Windows 데스크탑)
+- Docker Compose: db(PostgreSQL 17), api, scheduler, web(nginx)
+- 외부 접속: Tailscale (공유기 포트 개방 없음). HTTPS 가 필요하면 Tailscale Serve, 그때 `LT_COOKIE_SECURE=true`
+- 백업: `pgdata` 볼륨을 `pg_dump` 로 주기 백업 (1단계에서 스크립트 추가)
+
+## 서비스화 시 추가할 것
+- 공개 가입 + 이메일 인증, 비밀번호 재설정
+- 잠금 카운터를 Redis 로 (다중 프로세스)
+- 유료 데이터 라이선스 검토 (yfinance 등 비공식 데이터는 상업 서비스에 부적합)
+- 투자자문업 등록 여부 검토 (개별 종목 추천 기능을 유료로 제공하는 경우)

@@ -1,0 +1,40 @@
+# 연도별 세법 수치. 코드에 박지 않고 여기서만 관리.
+# verified: false 인 항목은 공식 출처(국세청, 기획재정부, 금융위) 확인 전 → 2단계에서 검증 후 true 로.
+year: 2026
+
+pension:  # 연금저축 + IRP 세액공제
+  verified: false
+  pension_savings_limit: 6000000   # 연금저축 단독 공제 한도
+  combined_limit: 9000000          # 연금저축 + IRP 합산 한도
+  credit_rate_low_income: 0.165    # 총급여 기준 이하 (지방세 포함)
+  credit_rate_high_income: 0.132
+  income_threshold: 55000000       # 총급여 기준
+  isa_rollover_extra_rate: 0.10    # ISA 만기 연금 이전액 추가 공제 비율
+  isa_rollover_extra_limit: 3000000
+  source: ""
+
+isa:
+  verified: false
+  annual_limit: 20000000
+  total_limit: 100000000
+  tax_free_general: 2000000        # 일반형 비과세 한도
+  tax_free_low_income: 4000000     # 서민형, 농어민형
+  separate_tax_rate: 0.099         # 비과세 초과분 분리과세
+  source: ""
+
+overseas_stock:  # 해외주식 양도소득세
+  verified: false
+  basic_deduction: 2500000
+  rate: 0.22
+  source: ""
+
+dividend:
+  verified: false
+  withholding_rate: 0.154
+  comprehensive_threshold: 20000000  # 금융소득종합과세 기준
+  source: ""
+
+crypto:
+  verified: false
+  note: "가상자산 과세 시행 시기 확인 필요 (유예 여부)"
+  source: ""

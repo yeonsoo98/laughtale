@@ -1,0 +1,92 @@
+"""DB 테이블. 모든 사용자 데이터는 user_id 로 분리 (나중에 다중 사용자 서비스 대비)."""
+
+from datetime import date
+
+from sqlalchemy import Date, Float, ForeignKey, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from laughtale.core.types import AccountType, AssetClass, Market
+from laughtale.db.base import Base, TimestampMixin
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    is_admin: Mapped[bool] = mapped_column(default=False)
+    is_active: Mapped[bool] = mapped_column(default=True)
+
+    accounts: Mapped[list["Account"]] = relationship(back_populates="user")
+
+
+class Account(TimestampMixin, Base):
+    """증권, 연금, 거래소 계좌. 절세 모듈은 account_type 으로 계산한다."""
+
+    __tablename__ = "accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    broker: Mapped[str] = mapped_column(String(50))  # toss, kis, upbit, manual ...
+    account_type: Mapped[AccountType] = mapped_column(String(30))
+    base_currency: Mapped[str] = mapped_column(String(3), default="KRW")
+
+    user: Mapped[User] = relationship(back_populates="accounts")
+    transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")
+
+
+class Asset(Base):
+    """종목 마스터. (provider, symbol) 이 시세 조회 키."""
+
+    __tablename__ = "assets"
+    __table_args__ = (UniqueConstraint("provider", "symbol"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(200), default="")
+    asset_class: Mapped[AssetClass] = mapped_column(String(20))
+    market: Mapped[Market] = mapped_column(String(10))
+    currency: Mapped[str] = mapped_column(String(3))
+    provider: Mapped[str] = mapped_column(String(30))
+
+
+class Transaction(TimestampMixin, Base):
+    """거래 원장. 보유 현황은 거래를 누적해 계산 (단일 진실 원천)."""
+
+    __tablename__ = "transactions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    asset_id: Mapped[int | None] = mapped_column(ForeignKey("assets.id"))  # 현금 입출금은 None
+    trade_date: Mapped[date] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(String(20))  # buy, sell, dividend, deposit, withdraw, fee
+    quantity: Mapped[float] = mapped_column(Float, default=0.0)
+    price: Mapped[float] = mapped_column(Float, default=0.0)  # 자산 통화 기준
+    amount: Mapped[float] = mapped_column(Float, default=0.0)  # 계좌 통화 기준 총액
+    fee: Mapped[float] = mapped_column(Float, default=0.0)
+    tax: Mapped[float] = mapped_column(Float, default=0.0)
+    memo: Mapped[str] = mapped_column(String(300), default="")
+
+    account: Mapped[Account] = relationship(back_populates="transactions")
+    asset: Mapped[Asset | None] = relationship()
+
+
+class PriceBar(Base):
+    """일봉 캐시. 외부 API 호출을 줄이고 백테스트 입력으로 쓴다."""
+
+    __tablename__ = "price_bars"
+    __table_args__ = (UniqueConstraint("provider", "symbol", "date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(30), index=True)
+    symbol: Mapped[str] = mapped_column(String(40), index=True)
+    date: Mapped[date] = mapped_column(Date)
+    open: Mapped[float] = mapped_column(Float)
+    high: Mapped[float] = mapped_column(Float)
+    low: Mapped[float] = mapped_column(Float)
+    close: Mapped[float] = mapped_column(Float)
+    volume: Mapped[float] = mapped_column(Float, default=0.0)
