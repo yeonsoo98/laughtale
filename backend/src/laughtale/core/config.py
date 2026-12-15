@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     secret_key: str = Field(default="dev-only-change-me-0123456789abcdef", min_length=32)
     access_token_minutes: int = 60 * 12
     cookie_secure: bool = False  # HTTPS 로 서비스할 때 true
-    allow_signup: bool = False  # 공개 가입 (나중에 서비스화할 때 true)
+    allow_signup: bool = True  # 공개 가입 (끄려면 LT_ALLOW_SIGNUP=false)
 
     # 외부 API 키 (무료 발급, 없으면 해당 기능만 비활성)
     fred_api_key: str | None = None

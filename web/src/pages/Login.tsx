@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, Navigate } from "react-router-dom";
+import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 export default function Login() {
@@ -8,6 +9,11 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [allowSignup, setAllowSignup] = useState(false);
+
+  useEffect(() => {
+    api<{ allow_signup: boolean }>("/auth/config").then((c) => setAllowSignup(c.allow_signup)).catch(() => {});
+  }, []);
 
   if (user) return <Navigate to="/" replace />;
 
@@ -37,6 +43,7 @@ export default function Login() {
         </label>
         {error && <div className="error">{error}</div>}
         <button disabled={busy || !username || !password}>{busy ? "확인 중" : "로그인"}</button>
+        {allowSignup && <p className="muted center-text">계정이 없으면 <Link to="/signup">가입</Link></p>}
       </form>
     </div>
   );

@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./lib/auth";
 import Login from "./pages/Login";
+import Signup from "./pages/Signup";
 import Market from "./pages/Market";
 import Backtest from "./pages/Backtest";
 import Tax from "./pages/Tax";
@@ -38,6 +39,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
           <Route element={<Layout />}>
             <Route path="/" element={<Market />} />
             <Route path="/portfolio" element={<Portfolio />} />

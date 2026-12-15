@@ -5,6 +5,7 @@ type AuthState = {
   user: Me | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  signup: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -21,11 +22,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (username: string, password: string) => {
     setUser(await api<Me>("/auth/login", { method: "POST", json: { username, password } }));
   };
+  const signup = async (username: string, password: string) => {
+    setUser(await api<Me>("/auth/signup", { method: "POST", json: { username, password } }));
+  };
   const logout = async () => {
     await api("/auth/logout", { method: "POST" });
     setUser(null);
   };
-  return <Ctx.Provider value={{ user, loading, login, logout }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, loading, login, signup, logout }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

@@ -44,3 +44,7 @@ table.form-table th { background: #f1f5f9; font-weight: 500; }
 .login-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 32px; width: 340px; display: flex; flex-direction: column; gap: 14px; }
 .login-card h1 { margin: 0; font-size: 22px; }
 .login-card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.hint { font-size: 12px; color: #94a3b8; }
+.hint.bad { color: #b91c1c; }
+.center-text { text-align: center; margin: 0; }
+.login-card a { color: var(--accent); font-weight: 600; }
