@@ -1,6 +1,7 @@
 # laughtale 개발 안내 (에이전트용)
 
 - 개인 프로젝트. 회사 업무 자료와 섞지 않음
+- 원칙 4가지(정리, 요약, 기록, 확장성)로 판단: docs/principles.md. 요약 화면은 Poneglyph 명세로: docs/poneglyph.md
 - 실행: `cd backend; uv sync; uv run pytest` / `cd web; npm run build`
 - 새 데이터원: `data/providers/` 에 `MarketDataProvider` 구현 → `data/registry.py` 등록 → `tests/test_providers_network.py` 에 케이스 추가
 - 새 증권사: `brokers/` 에 `BrokerAdapter` 구현 → `brokers/registry.py`
