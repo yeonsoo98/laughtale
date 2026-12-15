@@ -26,8 +26,8 @@ def _cached(db: Session, provider: str, symbol: str, start: date, end: date) -> 
                PriceBar.date >= start, PriceBar.date <= end)
         .order_by(PriceBar.date)
     )
-    return [Bar(date=r.date, open=r.open, high=r.high, low=r.low, close=r.close, volume=r.volume)
-            for r in rows]
+    return [Bar(date=r.date, open=r.open, high=r.high, low=r.low, close=r.close, volume=r.volume,
+                adj_close=r.adj_close) for r in rows]
 
 
 def _store(provider: str, symbol: str, bars: list[Bar]) -> bool:
@@ -78,3 +78,24 @@ def get_bars(db: Session, provider: str, symbol: str, start: date, end: date | N
     merged = {b.date: b for b in _cached(db, provider, symbol, start, end)}
     merged.update({b.date: b for b in fetched if start <= b.date <= end})
     return [merged[d] for d in sorted(merged)]
+
+
+TOTAL_RETURN_PROVIDERS = {"yahoo"}  # 배당 재투자 가격(adj_close)을 주는 곳
+
+
+def get_total_return(db: Session, provider: str, symbol: str, start: date,
+                     end: date | None = None) -> tuple[list[tuple[date, float]], bool]:
+    """백테스트용 가격. 배당 재투자 반영 가격이 있으면 그것, 없으면 종가.
+
+    반환: ([(날짜, 가격)], 배당 반영 여부). adj_close 가 생기기 전에 캐시된 구간은 한 번 다시 받음.
+    """
+    end = end or date.today()
+    bars = get_bars(db, provider, symbol, start, end)
+    if provider in TOTAL_RETURN_PROVIDERS and any(b.adj_close is None for b in bars):
+        fresh = get_provider(provider).daily_bars(symbol, start, end)
+        _store(provider, symbol, fresh)
+        merged = {b.date: b for b in bars}
+        merged.update({b.date: b for b in fresh if start <= b.date <= end})
+        bars = [merged[d] for d in sorted(merged)]
+    adjusted = provider in TOTAL_RETURN_PROVIDERS and bool(bars) and all(b.adj_close is not None for b in bars)
+    return [(b.date, b.adj_close if b.adj_close is not None else b.close) for b in bars], adjusted

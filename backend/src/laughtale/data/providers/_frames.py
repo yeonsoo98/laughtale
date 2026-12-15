@@ -16,11 +16,13 @@ def frame_to_bars(df: pd.DataFrame) -> list[Bar]:
     if "volume" not in df:
         df["volume"] = 0.0
     df = df.dropna(subset=["close"]).sort_index()
+    has_adj = "adj close" in df
     return [
         Bar(
             date=pd.Timestamp(idx).date(),
             open=float(r.open), high=float(r.high), low=float(r.low),
             close=float(r.close), volume=float(r.volume or 0),
+            adj_close=float(r["adj close"]) if has_adj and pd.notna(r["adj close"]) else None,
         )
         for idx, r in df.iterrows()
     ]

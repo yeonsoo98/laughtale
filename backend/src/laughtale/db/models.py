@@ -97,6 +97,7 @@ class PriceBar(Base):
     low: Mapped[float] = mapped_column(Float)
     close: Mapped[float] = mapped_column(Float)
     volume: Mapped[float] = mapped_column(Float, default=0.0)
+    adj_close: Mapped[float | None] = mapped_column(Float)  # 배당 재투자 반영 (yahoo 만 제공)
 
 
 class JournalEntry(TimestampMixin, Base):

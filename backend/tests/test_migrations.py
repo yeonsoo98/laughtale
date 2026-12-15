@@ -16,9 +16,10 @@ ROWS = [
      " values(1,1,1,'2026-01-01','buy',1,1,0,1,0,0,'','2026-01-01')"),
     ("insert into journal_entries(id,user_id,entry_date,kind,title,body,tags,author,created_at)"
      " values(1,1,'2026-01-01','note','t','','[]','user','2026-01-01')"),
+    "insert into price_bars(id,provider,symbol,date,open,high,low,close,volume) values(1,'yahoo','SPY','2026-01-02',1,1,1,1,0)",
     "insert into poneglyph_records(id,user_id,kind,title,asof,spec,created_at) values(1,1,'portfolio','t','2026-01-01','{}','2026-01-01')",
 ]
-TABLES = ["users", "accounts", "assets", "transactions", "journal_entries", "poneglyph_records"]
+TABLES = ["users", "accounts", "assets", "transactions", "journal_entries", "poneglyph_records", "price_bars"]
 
 
 def test_upgrade_from_baseline_keeps_rows(tmp_path, monkeypatch):

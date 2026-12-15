@@ -92,8 +92,10 @@ table.pg-hbar td.num { width: 60px; text-align: right; font-variant-numeric: tab
 .pg-sources { margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .pg-legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
 .pg-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
-.pg-charts .pg-chart:first-child:has(.pg-legend) { grid-column: 1 / -1; }
+.pg-charts .pg-chart:has(.pg-legend) { grid-column: 1 / -1; }  /* 시계열 선 차트는 전체 폭 */
 .nowrap { white-space: nowrap; }
 table.stats.wide th, table.stats.wide td { white-space: nowrap; }
 table.stats.wide td.wrap { white-space: normal; min-width: 140px; }
 .rules-values { font-size: 12px; line-height: 1.6; min-width: 280px; }
+.pg-hbar-fill.pos { background: var(--up); }
+.pg-hbar-fill.neg { background: var(--down); }

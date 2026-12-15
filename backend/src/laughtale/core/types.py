@@ -46,6 +46,7 @@ class Bar(BaseModel):
     low: float
     close: float
     volume: float = 0.0
+    adj_close: float | None = None  # 배당, 분배금 재투자 반영 가격 (백테스트용). 모르면 None
 
 
 class Instrument(BaseModel):

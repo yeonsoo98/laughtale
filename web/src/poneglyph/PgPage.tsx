@@ -102,14 +102,15 @@ function HBar({ c }: { c: Chart }) {
   // 비율(pct)은 100% 기준으로 그림 (가장 큰 값이 꽉 차 보이는 착시 방지), 100%를 넘으면 그 값 기준
   const peak = Math.max(1e-9, ...c.data.map((d) => Math.abs(d.value)));
   const max = c.format === "pct" ? Math.max(100, peak) : peak;
+  const signed = c.format === "signed_pct";  // 수익률: 상승 빨강, 하락 파랑
   return (
     <table className="pg-hbar">
       <tbody>
         {c.data.map((d, i) => (
           <tr key={i}>
             <th>{d.label}</th>
-            <td><span className="pg-hbar-fill" style={{ width: `${(Math.abs(d.value) / max) * 100}%` }} /></td>
-            <td className="num">{fmt(d.value, c.format)}</td>
+            <td><span className={`pg-hbar-fill${signed ? (d.value < 0 ? " neg" : " pos") : ""}`} style={{ width: `${(Math.abs(d.value) / max) * 100}%` }} /></td>
+            <td className={`num ${signed ? toneOf(d.value) : ""}`}>{fmt(d.value, c.format)}</td>
           </tr>
         ))}
       </tbody>

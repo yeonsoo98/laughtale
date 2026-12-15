@@ -40,6 +40,11 @@
   - 모델 바꾼 뒤: `cd backend; uv run alembic revision --autogenerate -m "설명"` → 생성 파일 확인 → 커밋
 - 백업: 표를 JSON(gzip) 으로 (DB 종류 무관, 시세 캐시 제외). `uv run laughtale backup`, 복원은 빈 DB 에 `uv run laughtale restore 파일`. 스케줄러가 매일 03:30, 최근 14개 보관 (LT_BACKUP_DIR, LT_BACKUP_KEEP). 데스크탑에서는 백업 폴더를 개인 클라우드 동기화 폴더로 지정 권장
 - 수익률 추이: 스냅샷 없이 원장 + 과거 시세로 재계산 → 과거 거래를 고쳐도 추이가 바로 맞춰짐. 기간 수익률은 시간가중(TWR)
+- 백테스트 (`modules/backtest/`): 전략은 `전날까지 가격 표 → 목표 비중` 함수. 엔진이 체결일 전날까지만 잘라 넘기므로 미래 참조가 구조적으로 불가능 (테스트로 확인)
+  - 가격: Yahoo 는 배당 재투자 가격(adj close, 캐시에 함께 저장, 예전 캐시는 한 번 다시 받음), KRX, Upbit 는 가격만 → 결과에 표시
+  - 원화 기준이면 달러 자산 x 그날 원/달러. Yahoo 환율의 하루짜리 튐은 `data/clean.remove_spikes` 로 보정
+  - 변동성, 샤프는 주간 수익률로 (일별 잡음, 휴장일 차이에 덜 흔들림), 낙폭은 일별
+  - 새 전략: `strategies.py` 에 클래스(lookback_days, assets, __call__) + `from_spec` 한 줄, 프리셋은 `presets.py`
 - 차트: TradingView lightweight-charts (Apache 2.0, 상업 이용 가능, 화면에 TradingView 로고 표기 조건)
 - 색상: 한국식 (상승 빨강, 하락 파랑)
 
