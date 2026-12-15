@@ -2,9 +2,11 @@ import { Fragment, useMemo, type ReactNode } from "react";
 import type { Chart, Page, Table } from "./types";
 import { fmt, toneOf } from "./format";
 import { LineChart } from "../components/PriceChart";
+import { help } from "../lib/glossary";
 
 /** Poneglyph 한 장 렌더러. 어떤 자료의 명세든 같은 모양으로 그림. */
-export function PgPage({ page, actions }: { page: Page; actions?: ReactNode }) {
+/** onRowClick: 표의 행을 누를 때 (예: 관심 종목 → 차트). 행에 key 가 있어야 함 */
+export function PgPage({ page, actions, onRowClick }: { page: Page; actions?: ReactNode; onRowClick?: (row: Record<string, unknown>) => void }) {
   return (
     <article className="pg">
       <header className="pg-head">
@@ -19,7 +21,7 @@ export function PgPage({ page, actions }: { page: Page; actions?: ReactNode }) {
       {page.insights.length > 0 && (
         <ul className="pg-insights">{page.insights.map((s, i) => <li key={i}>{s}</li>)}</ul>
       )}
-      {page.table && <PgTable t={page.table} />}
+      {page.table && <PgTable t={page.table} onRowClick={onRowClick} />}
       {page.charts.length > 0 && (
         <div className="pg-charts">{page.charts.map((c, i) => <PgChart key={i} c={c} />)}</div>
       )}
@@ -41,13 +43,13 @@ function Lead({ page }: { page: Page }) {
         const m = p.match(/^\{([a-z_0-9]+)\}$/);
         const f = m && figs[m[1]];
         if (!f) return <Fragment key={i}>{p}</Fragment>;
-        return <b key={i} className={f.tone === "neutral" ? "" : f.tone} title={f.label}>{fmt(f.value, f.format, true)}</b>;
+        return <b key={i} className={f.tone === "neutral" ? "" : f.tone} title={help(f.label) ? `${f.label}: ${help(f.label)}` : f.label}>{fmt(f.value, f.format, true)}</b>;
       })}
     </p>
   );
 }
 
-function PgTable({ t }: { t: Table }) {
+function PgTable({ t, onRowClick }: { t: Table; onRowClick?: (row: Record<string, unknown>) => void }) {
   const barCols = t.columns.filter((c) => c.bar);
   const ext = Object.fromEntries(barCols.map((c) => [c.key, Math.max(1e-9, ...t.rows.map((r) => Math.abs(Number(r[c.key]) || 0)))]));
   const cell = (row: Record<string, unknown>, c: Table["columns"][number], isTotal = false) => {
@@ -76,8 +78,14 @@ function PgTable({ t }: { t: Table }) {
       {t.note && <p className="muted">{t.note}</p>}
       <div className="table-wrap">
         <table className="stats wide">
-          <thead><tr>{t.columns.map((c) => <th key={c.key} className={c.format !== "text" ? "num" : ""}>{c.label}</th>)}</tr></thead>
-          <tbody>{t.rows.map((r, i) => <tr key={i}>{t.columns.map((c) => cell(r, c))}</tr>)}</tbody>
+          <thead><tr>{t.columns.map((c) => {
+            const h = help(c.label);
+            return <th key={c.key} className={[c.format !== "text" ? "num" : "", h ? "has-help" : ""].join(" ")} title={h}>{c.label}</th>;
+          })}</tr></thead>
+          <tbody>{t.rows.map((r, i) => {
+            const click = onRowClick && r.key ? () => onRowClick(r) : undefined;
+            return <tr key={i} className={click ? "clickable" : ""} onClick={click} title={click ? "눌러서 차트 보기" : undefined}>{t.columns.map((c) => cell(r, c))}</tr>;
+          })}</tbody>
           {t.total && <tfoot><tr>{t.columns.map((c) => cell(t.total!, c, true))}</tr></tfoot>}
         </table>
       </div>

@@ -40,7 +40,7 @@ def quote_rows(db: Session, items: list[tuple[str, str, str, str]], today: date 
             rows.append({"name": name, "symbol": symbol, "note": "시세 없음"})
             continue
         hi = max(b.close for b in bars[-252:])  # 종가 기준 (장중 고가는 출처에 따라 튀는 값이 있음)
-        rows.append({"name": name, "symbol": symbol, "currency": ccy, "price": bars[-1].close, "date": bars[-1].date.isoformat(),
+        rows.append({"key": f"{provider}:{symbol}", "name": name, "symbol": symbol, "currency": ccy, "price": bars[-1].close, "date": bars[-1].date.isoformat(),
                      "d1": (bars[-1].close / bars[-2].close - 1) * 100 if bars[-2].close else None,
                      "m1": _chg(bars, 30), "ytd": _chg(bars, since=date(bars[-1].date.year, 1, 1)), "y1": _chg(bars, 365),
                      "from_high": (bars[-1].close / hi - 1) * 100 if hi else None, "note": ""})

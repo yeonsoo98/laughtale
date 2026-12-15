@@ -18,6 +18,23 @@ log = logging.getLogger(__name__)
 _LISTING_TTL = 12 * 3600
 
 
+def _dart_listing() -> list[Instrument]:
+    try:
+        import httpx
+
+        from laughtale.data.fundamentals.dart import CORP_CACHE, corp_codes
+
+        if not CORP_CACHE.exists() and not get_settings().dart_api_key:
+            return []
+        with httpx.Client(timeout=60) as c:
+            codes = corp_codes(c)
+    except Exception as e:  # noqa: BLE001  보조 목록이라 실패해도 검색은 계속
+        log.info("DART 회사 목록 실패: %s", e)
+        return []
+    return [Instrument(symbol=code, name=name, asset_class=AssetClass.EQUITY, market=Market.KRX, currency="KRW", provider="krx")
+            for code, (_, name) in codes.items()]
+
+
 class KrxProvider(MarketDataProvider):
     name = "krx"
     asset_classes = frozenset({AssetClass.EQUITY, AssetClass.ETF, AssetClass.GOLD, AssetClass.BOND})
@@ -49,6 +66,9 @@ class KrxProvider(MarketDataProvider):
                 out.append(Instrument(symbol=str(code), name=str(name),
                                       asset_class=AssetClass.GOLD if c == "GOLD" else cls,
                                       market=Market.KRX, currency="KRW", provider=self.name))
+        # 개별 종목 목록이 막혔으면 DART 회사 목록(키가 있을 때 받아 둔 파일)으로 보완
+        if not any(i.asset_class == AssetClass.EQUITY for i in out):
+            out += _dart_listing()
         if out:
             self._listing, self._listing_at = out, time.time()
         return out

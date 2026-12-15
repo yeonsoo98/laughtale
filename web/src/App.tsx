@@ -12,16 +12,10 @@ import Valuation from "./pages/Valuation";
 import Forecast from "./pages/Forecast";
 import Leaders from "./pages/Leaders";
 
-const NAV = [
-  { to: "/", label: "요약" },
-  { to: "/portfolio", label: "포트폴리오" },
-  { to: "/records", label: "기록" },
-  { to: "/market", label: "시세" },
-  { to: "/backtest", label: "백테스트" },
-  { to: "/valuation", label: "가치평가" },
-  { to: "/leaders", label: "주도주" },
-  { to: "/forecast", label: "예측 검증" },
-  { to: "/tax", label: "절세" },
+const NAV: { group: string; items: { to: string; label: string }[] }[] = [
+  { group: "내 자산", items: [{ to: "/", label: "한눈에 보기" }, { to: "/portfolio", label: "계좌, 거래" }, { to: "/tax", label: "절세" }, { to: "/records", label: "기록" }] },
+  { group: "시장", items: [{ to: "/market", label: "시세, 관심 종목" }] },
+  { group: "분석", items: [{ to: "/backtest", label: "백테스트" }, { to: "/valuation", label: "가치평가" }, { to: "/leaders", label: "주도주" }, { to: "/forecast", label: "예측 검증" }] },
 ];
 
 function Layout() {
@@ -32,7 +26,12 @@ function Layout() {
     <div className="shell">
       <aside>
         <div className="brand">laughtale</div>
-        <nav>{NAV.map((n) => <NavLink key={n.to} to={n.to} end>{n.label}</NavLink>)}</nav>
+        <nav>{NAV.map((g) => (
+          <div key={g.group} className="nav-group">
+            <div className="nav-title">{g.group}</div>
+            {g.items.map((n) => <NavLink key={n.to} to={n.to} end>{n.label}</NavLink>)}
+          </div>
+        ))}</nav>
         <div className="user">
           <span>{user.username}</span>
           <button className="link" onClick={logout}>로그아웃</button>

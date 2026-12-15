@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { AmountInput } from "../components/AmountInput";
 import { api } from "../lib/api";
 import { PgPage } from "../poneglyph/PgPage";
 import type { Page } from "../poneglyph/types";
@@ -95,8 +96,8 @@ function ProfileForm({ year, onSaved }: { year: number; onSaved: () => void }) {
         <tbody>
           <tr><th>출생 연도</th><td><input type="number" value={p.birth_year ?? ""} onChange={(e) => setP({ ...p, birth_year: n(e.target.value) })} placeholder="예: 1998" /></td>
               <th>소득 구성</th><td><select value={p.salary_only ? "1" : "0"} onChange={(e) => setP({ ...p, salary_only: e.target.value === "1" })}><option value="1">근로소득만</option><option value="0">근로소득 외 소득 있음</option></select></td></tr>
-          <tr><th>총급여</th><td><input type="number" value={p.gross_salary ?? ""} onChange={(e) => setP({ ...p, gross_salary: n(e.target.value) })} placeholder="연봉에서 비과세 수당 제외" /></td>
-              <th>종합소득금액</th><td><input type="number" value={p.comprehensive_income ?? ""} onChange={(e) => setP({ ...p, comprehensive_income: n(e.target.value) })} placeholder="근로소득 외 소득이 있을 때" disabled={p.salary_only} /></td></tr>
+          <tr><th>총급여</th><td><AmountInput value={p.gross_salary ?? 0} onChange={(v) => setP({ ...p, gross_salary: v || null })} /><p className="hint">연봉에서 비과세 수당 제외 (원천징수영수증의 총급여)</p></td>
+              <th>종합소득금액</th><td>{p.salary_only ? <span className="muted">근로소득만 있으면 입력 안 해도 됨</span> : <AmountInput value={p.comprehensive_income ?? 0} onChange={(v) => setP({ ...p, comprehensive_income: v || null })} />}</td></tr>
         </tbody>
       </table>
       <div className="toolbar"><button>저장</button>{msg && <span className="muted">{msg}</span>}</div>
@@ -145,7 +146,7 @@ function Contributions({ year, onSaved }: { year: number; onSaved: () => void })
               <td>{a.account_type === "isa" ? (
                 <select value={d.variant} onChange={set("variant")}><option value="">자동 (총급여로 판단)</option><option value="general">일반형</option><option value="low_income">서민형, 농어민형</option></select>
               ) : <span className="muted">해당 없음</span>}</td>
-              <td><input type="number" value={d.amount} onChange={set("amount")} placeholder="원" style={{ width: 140 }} /></td>
+              <td><AmountInput value={Number(d.amount) || 0} onChange={(v) => set("amount")({ target: { value: String(v) } })} width={130} /></td>
               <td><button className="link" onClick={() => save(a)}>저장</button></td>
             </tr>
           );

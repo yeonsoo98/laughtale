@@ -2,6 +2,7 @@
 
 import csv
 import io
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Literal
 
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from laughtale.auth.deps import CurrentUser, SessionDep
 from laughtale.core.types import AccountType, AssetClass, Instrument, Market
+from laughtale.data.aliases import ALIASES, norm
 from laughtale.data.base import DataProviderError
 from laughtale.data.registry import get_provider
 from laughtale.db.models import Account, Asset, Transaction, User, WatchItem
@@ -76,18 +78,65 @@ def get_or_create_asset(db: Session, body: AssetIn) -> Asset:
 
 
 @router.get("/assets/search", response_model=list[Instrument])
-def search_assets(_: CurrentUser, q: str, provider: str | None = None):
-    """provider 를 비우면 krx, yahoo, upbit 모두에서 찾음. 하나가 실패해도 나머지는 반환."""
-    names = [provider] if provider else ["krx", "upbit", "yahoo"]
-    out: list[Instrument] = []
-    for n in names:
-        try:
-            out += get_provider(n).search(q)
-        except KeyError as e:
-            raise HTTPException(404, str(e)) from e
-        except DataProviderError:
+def search_assets(_: CurrentUser, db: SessionDep, q: str, provider: str | None = None):
+    """한 칸 검색: 내장 한글 이름 목록과 등록된 종목을 먼저, 그다음 krx, upbit, yahoo 를 동시에 (하나가 실패해도 나머지).
+
+    순서: 이름이나 코드가 정확히 같은 것 → 이름으로 시작 → 포함.
+    """
+    q = q.strip()
+    if not q:
+        return []
+    nq = norm(q)
+    out: list[tuple[int, Instrument]] = []
+
+    def rank(name: str, symbol: str, extra: tuple[str, ...] = ()) -> int | None:
+        keys = [norm(name), symbol.lower(), *(norm(e) for e in extra)]
+        if nq in keys:
+            return 0
+        if any(k.startswith(nq) for k in keys):
+            return 1
+        if any(nq in k for k in keys):
+            return 2
+        return None
+
+    for prov, sym, name, cls, extra in ALIASES:
+        if provider and prov != provider:
             continue
-    return out[:30]
+        r = rank(name, sym, extra)
+        if r is not None:
+            out.append((r, Instrument(symbol=sym, name=name, asset_class=cls, market=Market.KRX if prov == "krx" else Market.US,
+                                      currency="KRW" if prov == "krx" else "USD", provider=prov)))
+    for a in db.scalars(select(Asset).where(Asset.provider != MANUAL)):
+        if provider and a.provider != provider:
+            continue
+        r = rank(a.name, a.symbol)
+        if r is not None:
+            out.append((r, Instrument(symbol=a.symbol, name=a.name, asset_class=a.asset_class, market=a.market,
+                                      currency=a.currency, provider=a.provider)))
+    names = [provider] if provider else ["krx", "upbit", "yahoo"]
+
+    def one(n: str) -> list[Instrument]:
+        try:
+            return get_provider(n).search(q)
+        except DataProviderError:
+            return []
+
+    try:
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            remote = list(ex.map(one, names))
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
+    for hits in remote:
+        for i in hits:
+            r = rank(i.name, i.symbol)
+            out.append((r if r is not None else 3, i))
+    seen, result = set(), []
+    for _, i in sorted(out, key=lambda x: x[0]):  # 정렬은 안정적이라 같은 순위에서는 내장 목록, 등록 종목이 먼저
+        k = (i.provider, i.symbol)
+        if k not in seen:
+            seen.add(k)
+            result.append(i)
+    return result[:30]
 
 
 @router.post("/assets", response_model=AssetOut)

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Bar } from "../lib/api";
 import { PRESETS, type Preset } from "../lib/presets";
-import { AssetPicker } from "../components/AssetPicker";
+import { AssetSearch } from "../components/AssetSearch";
+import { usePersistentState } from "../lib/persist";
 import { CandleChart } from "../components/PriceChart";
 import { PgPage } from "../poneglyph/PgPage";
 import type { Page } from "../poneglyph/types";
@@ -16,7 +17,7 @@ const GROUP_CLASS: Record<string, string> = {
 };
 
 export default function Market() {
-  const [asset, setAsset] = useState<Preset>(PRESETS[2]);
+  const [asset, setAsset] = usePersistentState<Preset>("market.asset", PRESETS[2]);
   const [watch, setWatch] = useState<Watch[]>([]);
   const loadWatch = () => api<Watch[]>("/watchlist").then(setWatch).catch(() => setWatch([]));
   useEffect(() => { loadWatch(); }, []);
@@ -27,7 +28,7 @@ export default function Market() {
         await api(`/watchlist/${watched.id}`, { method: "DELETE" });
       } else {
         const a = await api<{ id: number }>("/assets", { method: "POST", json: {
-          provider: asset.provider, symbol: asset.symbol, name: asset.label, asset_class: GROUP_CLASS[asset.group] ?? "other",
+          provider: asset.provider, symbol: asset.symbol, name: asset.label, asset_class: asset.asset_class ?? GROUP_CLASS[asset.group] ?? "other",
         } });
         await api("/watchlist", { method: "POST", json: { asset_id: a.id } });
       }
@@ -35,7 +36,7 @@ export default function Market() {
     } catch (e) { setError(e instanceof Error ? e.message : "관심 종목 변경 실패"); }
   };
   const extra: Preset[] = watch.filter((w) => w.asset.provider !== "manual").map((w) => ({ group: "관심 종목", label: w.asset.name || w.asset.symbol, provider: w.asset.provider, symbol: w.asset.symbol }));
-  const [days, setDays] = useState(365);
+  const [days, setDays] = usePersistentState("market.days", 365);
   const [bars, setBars] = useState<Bar[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -58,9 +59,10 @@ export default function Market() {
 
   return (
     <section>
-      <h2>시세</h2>
+      <h2>시세, 관심 종목</h2>
+      <p className="muted">종목을 검색해 차트를 보고, 자주 보는 종목은 관심 종목으로. 아래 관심 종목 표에서 종목을 누르면 차트가 바뀜</p>
       <div className="toolbar">
-        <AssetPicker value={asset} onChange={setAsset} extra={extra} />
+        <AssetSearch value={asset} onPick={setAsset} quick={extra} />
         <button className="ghost" onClick={toggleWatch} title="관심 종목은 매일 장 마감 후 시세를 미리 받아 둠">
           {watched ? "관심 종목 해제" : "관심 종목 추가"}
         </button>
@@ -84,7 +86,8 @@ export default function Market() {
       )}
       {error && <div className="error">{error}</div>}
       <div className="panel"><CandleChart bars={bars} /></div>
-      <WatchBoard count={watch.length} onChange={loadWatch} />
+      <WatchBoard count={watch.length} onChange={loadWatch}
+        onPick={(r) => { const [provider, symbol] = String(r.key).split(/:(.+)/); setAsset({ provider, symbol, label: String(r.name), group: "관심 종목" }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
     </section>
   );
 }
@@ -92,7 +95,7 @@ export default function Market() {
 type Group = { id: string; name: string; items: string[] };
 
 /** 관심 종목 한 장 + 추천 묶음 한 번에 추가 */
-function WatchBoard({ count, onChange }: { count: number; onChange: () => void }) {
+function WatchBoard({ count, onChange, onPick }: { count: number; onChange: () => void; onPick: (row: Record<string, unknown>) => void }) {
   const [page, setPage] = useState<Page | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [busy, setBusy] = useState("");  // 묶음 추가 중 (버튼 잠금)
@@ -111,7 +114,7 @@ function WatchBoard({ count, onChange }: { count: number; onChange: () => void }
         {groups.map((g) => <button key={g.id} className="ghost" title={g.items.join(", ")} onClick={() => addGroup(g)} disabled={!!busy}>{g.name}</button>)}
         {(busy || loading) && <span className="muted">{busy || "시세 불러오는 중 (처음엔 종목마다 받느라 느림)"}</span>}
       </div>
-      {page && <PgPage page={page} actions={<button className="ghost" onClick={load} disabled={loading}>새로고침</button>} />}
+      {page && <PgPage page={page} onRowClick={onPick} actions={<button className="ghost" onClick={load} disabled={loading}>새로고침</button>} />}
     </div>
   );
 }

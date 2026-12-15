@@ -140,3 +140,18 @@ def test_delete_account_and_user_cascade(client):
         assert db.scalars(select(Account).where(Account.id == acc2)).first() is None
         assert db.scalars(select(Transaction).where(Transaction.account_id == acc2)).first() is None
         assert db.scalars(select(JournalEntry).where(JournalEntry.title == "메모")).first() is None
+
+
+def test_search_korean_alias_first(client, monkeypatch):
+    from laughtale.data import registry
+
+    for p in registry.list_providers():
+        monkeypatch.setattr(p, "search", lambda q: [])  # 외부 검색 없이 내장 목록만
+    login(client, "search_user")
+    hits = client.get("/api/assets/search", params={"q": "팔란티어"}).json()
+    assert hits[0]["symbol"] == "PLTR" and hits[0]["provider"] == "yahoo"
+    hits = client.get("/api/assets/search", params={"q": "하이닉스"}).json()
+    assert hits[0]["symbol"] == "000660"
+    hits = client.get("/api/assets/search", params={"q": "삼성 전자"}).json()  # 띄어쓰기 무시
+    assert hits[0]["name"] == "삼성전자"
+    assert client.get("/api/assets/search", params={"q": " "}).json() == []

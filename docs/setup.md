@@ -3,6 +3,19 @@
 회사 노트북, 개인 노트북, 개인 데스크탑 어디서든 같은 상태로 개발, 실행하기 위한 안내.
 사람과 에이전트(Claude Code) 모두 이 순서대로 진행.
 
+## 쓰기 쉽게 (화면 공통)
+
+| 기능 | 위치 |
+|---|---|
+| 종목 검색 한 칸 (한글 이름, 띄어쓰기 무시, 국내 6자리 코드, 영문 티커) | `web/src/components/AssetSearch.tsx`, 내장 한글 목록 `backend/src/laughtale/data/aliases.py` |
+| 용어 풀이 (표 머리글, 입력 이름에 마우스) | `web/src/lib/glossary.ts` 에 추가하면 자동 |
+| 금액 입력 (쉼표, 1,000만원 표시) | `web/src/components/AmountInput.tsx` |
+| 마지막 입력 기억 (브라우저 저장) | `web/src/lib/persist.ts` usePersistentState |
+| 시작하기 안내 (관심 종목, 계좌, 거래 순서) | 한눈에 보기 화면 위쪽, 다 하면 사라짐 |
+| 휴대폰 화면 | `styles.css` 의 `@media (max-width: 820px)` |
+
+- KRX 개별 종목 전체 목록(FinanceDataReader)은 현재 404 → 내장 목록 + DART 키가 있으면 DART 회사 목록으로 보완
+
 ## 1. 지금 상태 (2026-12-15)
 
 | 단계 | 내용 | 상태 |

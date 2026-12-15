@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
-import { PRESETS as QUICK } from "../lib/presets";
-import { AssetPicker } from "../components/AssetPicker";
+import { PRESETS as QUICK, type Preset as Preset2 } from "../lib/presets";
+import { AssetSearch, keyOf } from "../components/AssetSearch";
+import { AmountInput } from "../components/AmountInput";
+import { Th } from "../components/Label";
+import { usePersistentState } from "../lib/persist";
 import { LineChart } from "../components/PriceChart";
 import { PgPage } from "../poneglyph/PgPage";
 import type { Page } from "../poneglyph/types";
-import { KEY_RE, useWatchAssets } from "../lib/watch";
+import { useWatchAssets } from "../lib/watch";
 
 type Kind = "fixed" | "trend" | "dual_momentum" | "momentum" | "inverse_vol";
 type Strategy = {
@@ -29,7 +32,7 @@ const REBAL: [string, string][] = [["monthly", "매월"], ["quarterly", "분기"
 const thisYear = new Date().getFullYear();
 
 export default function Backtest() {
-  const [mode, setMode] = useState<"portfolio" | "whatif" | "single">("portfolio");
+  const [mode, setMode] = usePersistentState<"portfolio" | "whatif" | "single">("backtest.mode", "portfolio");
   return (
     <section>
       <div className="row-between">
@@ -52,11 +55,12 @@ function PortfolioBacktest() {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [baseNames, setNames] = useState<Record<string, string>>({});
   const watch = useWatchAssets();
-  const names = useMemo(() => ({ ...Object.fromEntries(watch.map((w) => [`${w.provider}:${w.symbol}`, w.label])), ...baseNames }), [watch, baseNames]);
+  const [picked, setPicked] = usePersistentState<Record<string, string>>("backtest.names", {});  // 검색으로 고른 종목 이름
+  const names = useMemo(() => ({ ...picked, ...Object.fromEntries(watch.map((w) => [`${w.provider}:${w.symbol}`, w.label])), ...baseNames }), [picked, watch, baseNames]);
   const [presetId, setPresetId] = useState("all_weather");
   const [title, setTitle] = useState("올웨더 (단순화)");
   const [st, setSt] = useState<Strategy>({ kind: "fixed", weights: {} });
-  const [opt, setOpt] = useState({ startYear: 2007, rebalance: "annual", fee: 0.1, initial: 10_000_000, monthly: 0, base: "KRW", benchmark: "yahoo:SPY" });
+  const [opt, setOpt] = usePersistentState("backtest.opt", { startYear: 2007, rebalance: "annual", fee: 0.1, initial: 10_000_000, monthly: 0, base: "KRW", benchmark: "yahoo:SPY" });
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -111,7 +115,8 @@ function PortfolioBacktest() {
           </tbody>
         </table>
         <p className="muted">{KINDS.find((k) => k[0] === st.kind)?.[2]}</p>
-        <StrategyEditor st={st} setSt={(s) => { setPresetId("custom"); setSt(s); }} keys={assetKeys} label={label} />
+        <StrategyEditor st={st} setSt={(s) => { setPresetId("custom"); setSt(s); }} keys={assetKeys} label={label} quick={watch}
+          onName={(k, n) => setPicked((m) => ({ ...m, [k]: n }))} />
       </div>
 
       <div className="block">
@@ -119,12 +124,12 @@ function PortfolioBacktest() {
         <table className="form-table">
           <tbody>
             <tr><th>시작 연도</th><td><input type="number" min={1995} max={thisYear - 1} value={opt.startYear} onChange={(e) => setOpt({ ...opt, startYear: +e.target.value })} /></td>
-                <th>리밸런싱</th><td><select value={opt.rebalance} onChange={(e) => setOpt({ ...opt, rebalance: e.target.value })}>{REBAL.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td></tr>
-            <tr><th>초기 금액 (원)</th><td><input type="number" value={opt.initial} onChange={(e) => setOpt({ ...opt, initial: +e.target.value })} /></td>
-                <th>월 적립 (원)</th><td><input type="number" value={opt.monthly} onChange={(e) => setOpt({ ...opt, monthly: +e.target.value })} /></td></tr>
-            <tr><th>거래 비용 (%)</th><td><input type="number" step="0.01" value={opt.fee} onChange={(e) => setOpt({ ...opt, fee: +e.target.value })} /></td>
-                <th>기준 통화</th><td><select value={opt.base} onChange={(e) => setOpt({ ...opt, base: e.target.value })}><option value="KRW">원화 (환율 효과 포함)</option><option value="USD">달러</option></select></td></tr>
-            <tr><th>비교 기준</th><td colSpan={3}><select value={opt.benchmark} onChange={(e) => setOpt({ ...opt, benchmark: e.target.value })}>
+                <Th>리밸런싱</Th><td><select value={opt.rebalance} onChange={(e) => setOpt({ ...opt, rebalance: e.target.value })}>{REBAL.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td></tr>
+            <tr><Th>초기 금액 (원)</Th><td><AmountInput value={opt.initial} onChange={(v) => setOpt({ ...opt, initial: v })} /></td>
+                <Th>월 적립 (원)</Th><td><AmountInput value={opt.monthly} onChange={(v) => setOpt({ ...opt, monthly: v })} /></td></tr>
+            <tr><Th>거래 비용 (%)</Th><td><input type="number" step="0.01" value={opt.fee} onChange={(e) => setOpt({ ...opt, fee: +e.target.value })} /></td>
+                <Th>기준 통화</Th><td><select value={opt.base} onChange={(e) => setOpt({ ...opt, base: e.target.value })}><option value="KRW">원화 (환율 효과 포함)</option><option value="USD">달러</option></select></td></tr>
+            <tr><Th>비교 기준</Th><td colSpan={3}><select value={opt.benchmark} onChange={(e) => setOpt({ ...opt, benchmark: e.target.value })}>
               <option value="">없음</option>{assetKeys.map((k) => <option key={k} value={k}>{label(k)}</option>)}</select></td></tr>
           </tbody>
         </table>
@@ -155,8 +160,9 @@ function convert(st: Strategy, kind: Kind): Strategy {
   return { kind, universe: keys, window: 60 };
 }
 
-function StrategyEditor({ st, setSt, keys, label }: { st: Strategy; setSt: (s: Strategy) => void; keys: string[]; label: (k: string) => string }) {
-  const [custom, setCustom] = useState("");
+function StrategyEditor({ st, setSt, keys, label, quick, onName }: {
+  st: Strategy; setSt: (s: Strategy) => void; keys: string[]; label: (k: string) => string; quick: Preset2[]; onName: (k: string, n: string) => void;
+}) {
   const listKey: "weights" | "risk" | "universe" = st.kind === "fixed" || st.kind === "trend" ? "weights" : st.kind === "dual_momentum" ? "risk" : "universe";
   const list: string[] = listKey === "weights" ? Object.keys(st.weights ?? {}) : (st[listKey] ?? []);
   const total = listKey === "weights" ? Object.values(st.weights ?? {}).reduce((a, b) => a + b, 0) : 0;
@@ -191,11 +197,8 @@ function StrategyEditor({ st, setSt, keys, label }: { st: Strategy; setSt: (s: S
         {listKey === "weights" && <tfoot><tr><td>합계 {total < 0.999 ? "(나머지는 현금)" : ""}</td><td className={`num ${total > 1.001 ? "up" : ""}`}>{(total * 100).toFixed(1)}</td><td /></tr></tfoot>}
       </table>
       <div className="toolbar">
-        <select value="" onChange={(e) => add(e.target.value)}>
-          <option value="">자산 추가</option>{keys.filter((k) => !list.includes(k)).map((k) => <option key={k} value={k}>{label(k)}</option>)}
-        </select>
-        <input placeholder="직접 입력 (예: yahoo:VTI, krx:360750)" value={custom} onChange={(e) => setCustom(e.target.value)} style={{ width: 260 }} />
-        <button className="ghost" type="button" disabled={!/^(yahoo|krx|upbit):.+/.test(custom)} onClick={() => { add(custom.trim()); setCustom(""); }}>추가</button>
+        <AssetSearch clearOnPick quick={quick} placeholder="자산 추가: 이름이나 코드 검색 (예: 금, 나스닥, 비트코인)"
+          onPick={(p) => { const k = keyOf(p); onName(k, p.label); add(k); }} />
       </div>
       <table className="form-table">
         <tbody>
@@ -238,17 +241,17 @@ const DEFAULT_WHATIF = ["yahoo:SPY", "yahoo:QQQ", "yahoo:GLD", "yahoo:TLT", "yah
 function WhatIf() {
   const watch = useWatchAssets();
   const [names, setNames] = useState<Record<string, string>>({});
-  const [keys, setKeys] = useState<string[]>(DEFAULT_WHATIF);
-  const [day, setDay] = useState("2020-03-23");
-  const [amount, setAmount] = useState(10_000_000);
-  const [base, setBase] = useState("KRW");
-  const [custom, setCustom] = useState("");
+  const [picked, setPicked] = usePersistentState<Record<string, string>>("backtest.names", {});
+  const [keys, setKeys] = usePersistentState<string[]>("whatif.keys", DEFAULT_WHATIF);
+  const [day, setDay] = usePersistentState("whatif.day", "2020-03-23");
+  const [amount, setAmount] = usePersistentState("whatif.amount", 10_000_000);
+  const [base, setBase] = usePersistentState("whatif.base", "KRW");
   const [page, setPage] = useState<Page | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   useEffect(() => { api<{ names: Record<string, string> }>("/backtest/presets").then((r) => setNames(r.names)); }, []);
-  const all = useMemo<Record<string, string>>(() => ({ ...names, ...Object.fromEntries(watch.map((w) => [`${w.provider}:${w.symbol}`, w.label])) }), [names, watch]);
+  const all = useMemo<Record<string, string>>(() => ({ ...picked, ...names, ...Object.fromEntries(watch.map((w) => [`${w.provider}:${w.symbol}`, w.label])) }), [picked, names, watch]);
   const label = (k: string) => all[k] ?? k;
   const run = async (save = false) => {
     setBusy(true); setError(""); setSaved("");
@@ -266,21 +269,17 @@ function WhatIf() {
         <p className="muted">같은 날 같은 금액으로 각각 샀다면 지금 얼마인지. 배당 재투자, 원화 기준이면 환율 변화 포함</p>
         <table className="form-table"><tbody>
           <tr><th>매수일</th><td><input type="date" value={day} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDay(e.target.value)} /></td>
-              <th>종목별 금액</th><td><input type="number" value={amount} onChange={(e) => setAmount(+e.target.value)} /></td>
-              <th>기준 통화</th><td><select value={base} onChange={(e) => setBase(e.target.value)}><option value="KRW">원화</option><option value="USD">달러</option></select></td></tr>
+              <th>종목별 금액</th><td><AmountInput value={amount} onChange={setAmount} currency={base} /></td>
+              <Th>기준 통화</Th><td><select value={base} onChange={(e) => setBase(e.target.value)}><option value="KRW">원화</option><option value="USD">달러</option></select></td></tr>
         </tbody></table>
         <div className="chips">
           {keys.map((k) => <span key={k} className="chip">{label(k)} <button className="link danger" onClick={() => setKeys(keys.filter((x) => x !== k))}>x</button></span>)}
         </div>
         <div className="toolbar">
-          <select value="" onChange={(e) => add(e.target.value)}>
-            <option value="">종목 추가</option>
-            {watch.length > 0 && <optgroup label="관심 종목">{watch.map((w) => `${w.provider}:${w.symbol}`).filter((k) => !keys.includes(k)).map((k) => <option key={k} value={k}>{label(k)}</option>)}</optgroup>}
-            <optgroup label="기본">{Object.keys(names).filter((k) => k !== "cash" && !keys.includes(k)).map((k) => <option key={k} value={k}>{label(k)}</option>)}</optgroup>
-          </select>
+          <AssetSearch clearOnPick quick={watch} placeholder="종목 추가: 이름이나 코드 검색"
+            onPick={(p) => { const k = keyOf(p); setPicked((m) => ({ ...m, [k]: p.label })); add(k); }} />
           {watch.length > 0 && <button className="ghost" onClick={() => setKeys([...new Set([...keys, ...watch.map((w) => `${w.provider}:${w.symbol}`)])].slice(0, 20))}>관심 종목 전부</button>}
-          <input placeholder="직접 입력 (예: yahoo:PLTR)" value={custom} onChange={(e) => setCustom(e.target.value)} style={{ width: 200 }} />
-          <button className="ghost" disabled={!KEY_RE.test(custom.trim())} onClick={() => { add(custom.trim()); setCustom(""); }}>추가</button>
+          {keys.length > 0 && <button className="ghost" onClick={() => setKeys([])}>모두 빼기</button>}
           <button onClick={() => run(false)} disabled={busy || !keys.length}>{busy ? "계산 중" : "실행"}</button>
         </div>
         {error && <div className="error">{error}</div>}
@@ -299,7 +298,7 @@ type SingleResult = {
 const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
 
 function SingleAsset() {
-  const [asset, setAsset] = useState(QUICK[2]);
+  const [asset, setAsset] = usePersistentState("single.asset", QUICK[2]);
   const [years, setYears] = useState(5);
   const [fast, setFast] = useState(20);
   const [slow, setSlow] = useState(60);
@@ -322,7 +321,7 @@ function SingleAsset() {
     <div className="block">
       <p className="muted">이동평균 교차 (단기선이 장기선 위면 보유) vs 단순 보유. 가격만 (배당 미반영)</p>
       <div className="toolbar">
-        <AssetPicker value={asset} onChange={setAsset} />
+        <AssetSearch value={asset} onPick={setAsset} />
         <label>기간(년) <input type="number" min={1} max={20} value={years} onChange={(e) => setYears(+e.target.value)} /></label>
         <label>단기 <input type="number" min={2} value={fast} onChange={(e) => setFast(+e.target.value)} /></label>
         <label>장기 <input type="number" min={3} value={slow} onChange={(e) => setSlow(+e.target.value)} /></label>

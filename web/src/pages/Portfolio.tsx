@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
+import { AssetSearch as Search } from "../components/AssetSearch";
+import type { Preset } from "../lib/presets";
 
 type Account = { id: number; name: string; broker: string; account_type: string; base_currency: string };
 type Asset = { id: number; provider: string; symbol: string; name: string; asset_class: string; market: string; currency: string };
@@ -108,27 +110,17 @@ function Accounts({ accounts, onChange, onError }: { accounts: Account[]; onChan
 }
 
 function AssetSearch({ onPick }: { onPick: (a: Asset) => void }) {
-  const [q, setQ] = useState("");
-  const [results, setResults] = useState<Instrument[]>([]);
-  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [manual, setManual] = useState({ name: "", cls: "cash", currency: "KRW" });
 
-  const search = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true); setMsg("");
+  const pick = async (p: Preset) => {
+    setMsg("");
     try {
-      const r = await api<Instrument[]>(`/assets/search?q=${encodeURIComponent(q)}`);
-      setResults(r);
-      if (!r.length) setMsg("결과 없음. 미국은 티커(SPY), 국내는 종목코드 6자리나 ETF 이름, 코인은 한글 이름으로");
-    } catch (err) { setMsg(err instanceof Error ? err.message : "검색 실패"); }
-    finally { setBusy(false); }
-  };
-  const pick = async (i: Instrument) => {
-    let name = i.name;
-    if (i.provider === "krx" && i.name === i.symbol) name = window.prompt("종목 이름 (목록에 없는 코드)", i.symbol) || i.symbol;
-    const a = await api<Asset>("/assets", { method: "POST", json: { provider: i.provider, symbol: i.symbol, name, asset_class: i.asset_class, market: i.market, currency: i.currency } });
-    onPick(a); setResults([]); setQ("");
+      let name = p.label;
+      if (p.provider === "krx" && p.label === p.symbol) name = window.prompt("종목 이름 (목록에 없는 코드)", p.symbol) || p.symbol;
+      const a = await api<Asset>("/assets", { method: "POST", json: { provider: p.provider, symbol: p.symbol, name, asset_class: p.asset_class ?? "other", currency: p.currency } });
+      onPick(a);
+    } catch (err) { setMsg(err instanceof Error ? err.message : "등록 실패"); }
   };
   const addManual = async () => {
     const a = await api<Asset>("/assets", { method: "POST", json: { provider: "manual", symbol: `manual:${manual.name}`, name: manual.name, asset_class: manual.cls, currency: manual.currency } });
@@ -136,21 +128,10 @@ function AssetSearch({ onPick }: { onPick: (a: Asset) => void }) {
   };
   return (
     <div className="asset-search">
-      <form className="toolbar" onSubmit={search}>
-        <input placeholder="종목 검색 (SPY, KODEX 200, 005930, 비트코인)" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
-        <button disabled={busy || !q.trim()}>{busy ? "검색 중" : "검색"}</button>
-      </form>
-      {msg && <p className="muted">{msg}</p>}
-      {results.length > 0 && (
-        <table className="stats pick">
-          <thead><tr><th>종목</th><th>코드</th><th>구분</th><th>통화</th><th>출처</th></tr></thead>
-          <tbody>{results.map((r) => (
-            <tr key={r.provider + r.symbol} onClick={() => pick(r)} className="clickable">
-              <td>{r.name}</td><td>{r.symbol}</td><td>{label(CLASSES, r.asset_class)}</td><td>{r.currency}</td><td className="muted">{r.provider}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      )}
+      <div className="toolbar">
+        <Search clearOnPick onPick={pick} placeholder="종목 검색 (예: S&P500, KODEX 200, 삼성전자, 비트코인)" />
+      </div>
+      {msg && <p className="error">{msg}</p>}
       <details className="manual">
         <summary>시세 없는 자산 직접 등록 (예금, 장외채권, 펀드 등)</summary>
         <div className="toolbar">
