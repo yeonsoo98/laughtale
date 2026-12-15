@@ -4,6 +4,7 @@ from datetime import date
 
 from laughtale.core.types import AccountType
 from laughtale.modules.portfolio.allocation import LABEL, allocation_class, allocation_label
+from laughtale.modules.portfolio.history import History
 from laughtale.modules.portfolio.service import group_weights
 from laughtale.modules.portfolio.valuation import PortfolioView
 from laughtale.poneglyph import Chart, Figure, Page, Source, Table
@@ -17,7 +18,7 @@ TAX_ADVANTAGED = {AccountType.ISA, AccountType.IRP, AccountType.PENSION_SAVINGS}
 CONCENTRATION_WARN = 50.0  # 한 자산군 비중이 이 % 를 넘으면 쏠림 경고
 
 
-def build(view: PortfolioView, today: date | None = None) -> Page:
+def build(view: PortfolioView, today: date | None = None, history: History | None = None) -> Page:
     today = today or date.today()
     held = [h for h in view.holdings if h.quantity > 0]
     realized = sum(h.realized_krw for h in view.holdings)
@@ -81,5 +82,22 @@ def build(view: PortfolioView, today: date | None = None) -> Page:
     if view.missing_prices:
         insights.append("시세를 못 받아 마지막 거래가로 평가: " + ", ".join(view.missing_prices[:3]))
 
+    if history is not None and len(history.frame) >= 2:
+        charts.insert(0, _history_chart(history))
+        rs = [f"{k} {v:+.1f}%" for k, v in history.returns.items() if v is not None]
+        insights.insert(0, "기간 수익률(입출금 효과 제외): " + ", ".join(rs))
     return Page(title="내 자산 한 장 요약", asof=today, subtitle=f"계좌 {len(view.accounts)}개, 종목 {len(rows)}개, 원화 기준",
                 lead=lead, figures=figures, table=table, charts=charts, insights=insights[:5], sources=sources)
+
+
+def _history_chart(history: History) -> Chart:
+    f = history.frame
+    if len(f) > 800:  # 길면 주 단위로 (마지막 날은 유지)
+        f = f.resample("W").last().combine_first(f.tail(1))
+    data = []
+    for d, row in f.iterrows():
+        day = d.date().isoformat()
+        data.append({"series": "평가액", "date": day, "value": round(row["value"])})
+        data.append({"series": "투입 원금", "date": day, "value": round(row["invested"])})
+    return Chart(kind="line", title="평가액과 투입 원금", note="투입 원금 = 매수 금액 합계 - 매도, 배당으로 받은 돈",
+                 data=data, format="won")

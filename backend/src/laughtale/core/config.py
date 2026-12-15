@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     secret_key: str = Field(default="dev-only-change-me-0123456789abcdef", min_length=32)
     access_token_minutes: int = 60 * 12
     cookie_secure: bool = False  # HTTPS 로 서비스할 때 true
+    backup_dir: Path = ROOT / "var" / "backups"
+    backup_keep: int = 14  # 최근 N개만 보관
     allow_signup: bool = True  # 공개 가입 (끄려면 LT_ALLOW_SIGNUP=false)
 
     # 외부 API 키 (무료 발급, 없으면 해당 기능만 비활성)

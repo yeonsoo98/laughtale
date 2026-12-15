@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from laughtale.data.base import DataProviderError
 from laughtale.data.prices import get_bars
 from laughtale.db.models import Account, Asset, Transaction
+from laughtale.modules.portfolio.history import History, portfolio_history
 from laughtale.modules.portfolio.service import Holding, build_positions, value_positions
 
 log = logging.getLogger(__name__)
@@ -72,3 +73,23 @@ def load_portfolio(db: Session, user_id: int) -> PortfolioView:
         else:
             fx[aid] = fx_cache[a.currency]
     return PortfolioView(value_positions(positions, prices, fx), accounts, assets, sorted(set(missing)))
+
+
+def _closes(db: Session, provider: str, symbol: str, start: date) -> dict[date, float]:
+    try:
+        return {b.date: b.close for b in get_bars(db, provider, symbol, start)}
+    except (DataProviderError, KeyError):
+        log.warning("과거 시세 조회 실패 %s %s", provider, symbol)
+        return {}
+
+
+def load_history(db: Session, user_id: int) -> History | None:
+    accounts = list(db.scalars(select(Account.id).where(Account.user_id == user_id)))
+    txs = list(db.scalars(select(Transaction).where(Transaction.account_id.in_(accounts or [0]))))
+    if not txs:
+        return None
+    start = min(t.trade_date for t in txs) - timedelta(days=10)  # 첫 거래일 직전 종가까지
+    assets = {a.id: a for a in db.scalars(select(Asset).where(Asset.id.in_({t.asset_id for t in txs})))}
+    closes = {aid: _closes(db, a.provider, a.symbol, start) for aid, a in assets.items() if a.provider != MANUAL}
+    fx = {c: _closes(db, "yahoo", f"{c}KRW=X", start) for c in {a.currency for a in assets.values()} - {"KRW"}}
+    return portfolio_history(txs, {aid: a.currency for aid, a in assets.items()}, closes, fx)

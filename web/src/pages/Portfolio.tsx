@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 
 type Account = { id: number; name: string; broker: string; account_type: string; base_currency: string };
@@ -9,6 +9,7 @@ type Tx = { id: number; account_id: number; account: string; asset: Asset; trade
 export const ACCOUNT_TYPES: [string, string][] = [
   ["general", "일반"], ["isa", "ISA"], ["irp", "IRP"], ["pension_savings", "연금저축"], ["crypto", "코인 거래소"], ["other", "기타"],
 ];
+const BROKERS: [string, string][] = [["toss", "토스증권"], ["kis", "한국투자"], ["kiwoom", "키움"], ["upbit", "업비트"], ["bank", "은행"], ["manual", "기타"]];
 const KINDS: [string, string][] = [["buy", "매수"], ["sell", "매도"], ["dividend", "배당"], ["price", "평가가 갱신"]];
 const CLASSES: [string, string][] = [
   ["equity", "주식"], ["etf", "ETF"], ["crypto", "코인"], ["bond", "채권"], ["gold", "금"], ["commodity", "원자재"],
@@ -22,6 +23,9 @@ export default function Portfolio() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [txs, setTxs] = useState<Tx[]>([]);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState<Tx | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+  const startEdit = (t: Tx) => { setEditing(t); setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth" }), 0); };
   const reload = () => {
     api<Account[]>("/accounts").then(setAccounts).catch((e) => setError(e.message));
     api<Tx[]>("/transactions").then(setTxs).catch((e) => setError(e.message));
@@ -34,9 +38,14 @@ export default function Portfolio() {
       <p className="muted">계좌를 만들고 거래를 입력하면 요약 화면이 자동으로 계산됨. 증권사 API 연동은 개인 서버에서 연결 예정</p>
       {error && <div className="error">{error}</div>}
       <Accounts accounts={accounts} onChange={reload} onError={setError} />
-      {accounts.length > 0 && <AddTx accounts={accounts} onAdded={reload} />}
+      {accounts.length > 0 && (
+        <div ref={formRef}>
+          <AddTx key={editing?.id ?? "new"} accounts={accounts} editing={editing}
+                 onAdded={() => { setEditing(null); reload(); }} onCancel={() => setEditing(null)} />
+        </div>
+      )}
       {accounts.length > 0 && <CsvImport onDone={reload} />}
-      <TxTable txs={txs} onChange={reload} onError={setError} />
+      <TxTable txs={txs} onChange={reload} onError={setError} onEdit={startEdit} />
     </section>
   );
 }
@@ -52,6 +61,14 @@ function Accounts({ accounts, onChange, onError }: { accounts: Account[]; onChan
       setName(""); onChange();
     } catch (err) { onError(err instanceof Error ? err.message : "실패"); }
   };
+  const [edit, setEdit] = useState<Account | null>(null);
+  const saveEdit = async () => {
+    if (!edit) return;
+    try {
+      await api(`/accounts/${edit.id}`, { method: "PATCH", json: { name: edit.name, broker: edit.broker, account_type: edit.account_type, base_currency: edit.base_currency } });
+      setEdit(null); onChange();
+    } catch (err) { onError(err instanceof Error ? err.message : "실패"); }
+  };
   const remove = async (a: Account) => {
     if (!window.confirm(`'${a.name}' 계좌와 그 거래를 모두 지울까요?`)) return;
     await api(`/accounts/${a.id}`, { method: "DELETE" }).catch((e) => onError(e.message));
@@ -63,16 +80,23 @@ function Accounts({ accounts, onChange, onError }: { accounts: Account[]; onChan
       {accounts.length > 0 && (
         <table className="stats">
           <thead><tr><th>이름</th><th>증권사</th><th>유형</th><th></th></tr></thead>
-          <tbody>{accounts.map((a) => (
-            <tr key={a.id}><td>{a.name}</td><td>{a.broker}</td><td>{label(ACCOUNT_TYPES, a.account_type)}</td>
-              <td><button className="link danger" onClick={() => remove(a)}>삭제</button></td></tr>
+          <tbody>{accounts.map((a) => edit?.id === a.id ? (
+            <tr key={a.id}>
+              <td><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} style={{ width: 140 }} /></td>
+              <td><select value={edit.broker} onChange={(e) => setEdit({ ...edit, broker: e.target.value })}>{BROKERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
+              <td><select value={edit.account_type} onChange={(e) => setEdit({ ...edit, account_type: e.target.value })}>{ACCOUNT_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
+              <td><button className="link" onClick={saveEdit}>저장</button> <button className="link" onClick={() => setEdit(null)}>취소</button></td>
+            </tr>
+          ) : (
+            <tr key={a.id}><td>{a.name}</td><td>{label(BROKERS, a.broker)}</td><td>{label(ACCOUNT_TYPES, a.account_type)}</td>
+              <td><button className="link" onClick={() => setEdit(a)}>수정</button> <button className="link danger" onClick={() => remove(a)}>삭제</button></td></tr>
           ))}</tbody>
         </table>
       )}
       <form className="toolbar" onSubmit={add}>
         <input placeholder="계좌 이름 (예: 토스 일반)" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 200 }} />
         <select value={broker} onChange={(e) => setBroker(e.target.value)}>
-          {[["toss", "토스증권"], ["kis", "한국투자"], ["kiwoom", "키움"], ["upbit", "업비트"], ["bank", "은행"], ["manual", "기타"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          {BROKERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         <select value={type} onChange={(e) => setType(e.target.value)}>
           {ACCOUNT_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -140,9 +164,13 @@ function AssetSearch({ onPick }: { onPick: (a: Asset) => void }) {
   );
 }
 
-function AddTx({ accounts, onAdded }: { accounts: Account[]; onAdded: () => void }) {
-  const [asset, setAsset] = useState<Asset | null>(null);
-  const [f, setF] = useState({ account_id: accounts[0].id, trade_date: today(), kind: "buy", quantity: "", price: "", amount: "", fee: "", tax: "", fx_rate: "", memo: "" });
+function AddTx({ accounts, onAdded, editing, onCancel }: { accounts: Account[]; onAdded: () => void; editing: Tx | null; onCancel: () => void }) {
+  const [asset, setAsset] = useState<Asset | null>(editing?.asset ?? null);
+  const s = (v: number) => (v ? String(v) : "");
+  const [f, setF] = useState(editing ? {
+    account_id: editing.account_id, trade_date: editing.trade_date, kind: editing.kind, quantity: s(editing.quantity), price: s(editing.price),
+    amount: s(editing.amount), fee: s(editing.fee), tax: s(editing.tax), fx_rate: editing.asset.currency === "KRW" ? "" : String(editing.fx_rate), memo: editing.memo,
+  } : { account_id: accounts[0].id, trade_date: today(), kind: "buy", quantity: "", price: "", amount: "", fee: "", tax: "", fx_rate: "", memo: "" });
   const [error, setError] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const foreign = asset && asset.currency !== "KRW";
@@ -152,7 +180,7 @@ function AddTx({ accounts, onAdded }: { accounts: Account[]; onAdded: () => void
     setError("");
     const n = (s: string) => (s === "" ? 0 : Number(s));
     try {
-      await api("/transactions", { method: "POST", json: {
+      await api(editing ? `/transactions/${editing.id}` : "/transactions", { method: editing ? "PUT" : "POST", json: {
         account_id: Number(f.account_id), asset_id: asset.id, trade_date: f.trade_date, kind: f.kind,
         quantity: n(f.quantity), price: n(f.price), amount: n(f.amount), fee: n(f.fee), tax: n(f.tax),
         fx_rate: f.fx_rate === "" ? null : Number(f.fx_rate), memo: f.memo,
@@ -163,7 +191,7 @@ function AddTx({ accounts, onAdded }: { accounts: Account[]; onAdded: () => void
   };
   return (
     <div className="block">
-      <h3>2. 거래 입력</h3>
+      <h3>{editing ? `거래 수정 (${editing.trade_date} ${editing.asset.name})` : "2. 거래 입력"}</h3>
       {!asset ? <AssetSearch onPick={setAsset} /> : (
         <form onSubmit={submit}>
           <p className="picked">종목: <b>{asset.name}</b> <span className="muted">{asset.symbol}, {asset.currency}</span> <button type="button" className="link" onClick={() => setAsset(null)}>바꾸기</button></p>
@@ -177,12 +205,15 @@ function AddTx({ accounts, onAdded }: { accounts: Account[]; onAdded: () => void
                   <th>배당 총액 ({asset.currency})</th><td><input type="number" step="any" value={f.amount} onChange={set("amount")} disabled={f.kind !== "dividend"} /></td></tr>
               <tr><th>수수료</th><td><input type="number" step="any" value={f.fee} onChange={set("fee")} /></td>
                   <th>세금</th><td><input type="number" step="any" value={f.tax} onChange={set("tax")} /></td></tr>
-              {foreign && <tr><th>환율 (원)</th><td colSpan={3}><input type="number" step="any" placeholder="비우면 거래일 환율 자동" value={f.fx_rate} onChange={set("fx_rate")} /></td></tr>}
+              {foreign && <tr><th>환율 (원)</th><td colSpan={3}><input type="number" step="any" placeholder={editing ? "비우면 날짜, 종목이 같을 때 기존 환율 유지" : "비우면 거래일 환율 자동"} value={f.fx_rate} onChange={set("fx_rate")} /></td></tr>}
               <tr><th>메모</th><td colSpan={3}><input value={f.memo} onChange={set("memo")} style={{ width: "100%" }} /></td></tr>
             </tbody>
           </table>
           {error && <div className="error">{error}</div>}
-          <button>거래 저장</button>
+          <div className="toolbar">
+            <button>{editing ? "수정 저장" : "거래 저장"}</button>
+            {editing && <button type="button" className="ghost" onClick={onCancel}>취소</button>}
+          </div>
         </form>
       )}
     </div>
@@ -226,7 +257,7 @@ function CsvImport({ onDone }: { onDone: () => void }) {
   );
 }
 
-function TxTable({ txs, onChange, onError }: { txs: Tx[]; onChange: () => void; onError: (s: string) => void }) {
+function TxTable({ txs, onChange, onError, onEdit }: { txs: Tx[]; onChange: () => void; onError: (s: string) => void; onEdit: (t: Tx) => void }) {
   const [acc, setAcc] = useState("");
   const accounts = useMemo(() => [...new Set(txs.map((t) => t.account))], [txs]);
   const shown = txs.filter((t) => !acc || t.account === acc);
@@ -247,14 +278,14 @@ function TxTable({ txs, onChange, onError }: { txs: Tx[]; onChange: () => void; 
           <thead><tr><th>날짜</th><th>계좌</th><th>종목</th><th>종류</th><th className="num">수량</th><th className="num">단가</th><th className="num">금액</th><th className="num">환율</th><th>메모</th><th></th></tr></thead>
           <tbody>{shown.map((t) => (
             <tr key={t.id}>
-              <td>{t.trade_date}</td><td>{t.account}</td><td>{t.asset.name}</td>
+              <td>{t.trade_date}</td><td>{t.account}</td><td className="wrap">{t.asset.name}</td>
               <td className={t.kind === "buy" ? "up" : t.kind === "sell" ? "down" : ""}>{label(KINDS, t.kind)}</td>
               <td className="num">{t.quantity ? num(t.quantity) : ""}</td>
               <td className="num">{t.price ? `${num(t.price)} ${t.asset.currency}` : ""}</td>
               <td className="num">{t.kind === "dividend" ? `${num(t.amount)} ${t.asset.currency}` : t.quantity ? num(t.quantity * t.price) : ""}</td>
               <td className="num muted">{t.asset.currency === "KRW" ? "" : num(t.fx_rate)}</td>
-              <td className="muted">{t.memo}</td>
-              <td><button className="link danger" onClick={() => remove(t)}>삭제</button></td>
+              <td className="muted wrap">{t.memo}</td>
+              <td className="nowrap"><button className="link" onClick={() => onEdit(t)}>수정</button> <button className="link danger" onClick={() => remove(t)}>삭제</button></td>
             </tr>
           ))}</tbody>
         </table>

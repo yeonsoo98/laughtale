@@ -14,6 +14,7 @@ PRICES = {"SPY": 700.0, "069500": 80000.0, "KRW-BTC": 60_000_000.0}
 def fake_market(monkeypatch):
     monkeypatch.setattr(valuation, "last_price", lambda db, a: PRICES.get(a.symbol))
     monkeypatch.setattr(valuation, "fx_to_krw", lambda db, c, on=None: 1.0 if c == "KRW" else 1400.0)
+    monkeypatch.setattr(valuation, "_closes", lambda db, p, s, start: {})  # 과거 시세 없음 → 거래가로
     from laughtale.api.routers import accounts
     monkeypatch.setattr(accounts, "fx_to_krw", lambda db, c, on=None: 1.0 if c == "KRW" else 1350.0)
 
@@ -61,7 +62,10 @@ def test_portfolio_flow(client):
     figs = {f["key"]: f for f in page["figures"]}
     assert figs["total"]["value"] == pytest.approx(total)
     assert page["table"]["rows"][0]["name"] == "SPY"  # 평가액 큰 순
-    assert {c["title"] for c in page["charts"]} == {"자산군 비중", "계좌 유형 비중"}
+    assert [c["title"] for c in page["charts"]] == ["평가액과 투입 원금", "자산군 비중", "계좌 유형 비중"]
+    assert page["insights"][0].startswith("기간 수익률")
+    hist = client.get("/api/portfolio/history").json()
+    assert hist["points"][0]["date"] == "2026-01-05" and hist["returns"]["전체"] is not None
     assert any("절세 계좌" in i for i in page["insights"])
     assert client.post("/api/portfolio/onepage/save").status_code == 201
     assert client.post("/api/portfolio/onepage/save").status_code == 201  # 같은 날 덮어쓰기

@@ -31,7 +31,10 @@
 - CSV 가져오기: 1단계 모든 행 검증과 환율 확정 (DB 쓰기 없음) → 2단계 한 번에 넣고 원장 검증 → 전부 저장 또는 전부 취소
 - 요약 화면: 백엔드가 Poneglyph 명세(JSON)를 만들고 웹은 그리기만. 같은 명세를 기록(poneglyph_records)으로 저장해 날짜별 비교, 에이전트 분석에 사용
 - 인증: argon2 해시, JWT 를 httpOnly + SameSite=Lax 쿠키로. 같은 IP+아이디 5회 실패 시 5분 잠금. 공개 가입 기본 허용 (첫 가입자 관리자, IP당 1시간 5개), 본인만 쓰려면 LT_ALLOW_SIGNUP=false
-- DB: 운영 PostgreSQL, 개발 SQLite (같은 SQLAlchemy 모델). 스키마 안정 후 Alembic 마이그레이션 도입
+- DB: 운영 PostgreSQL, 개발 SQLite (같은 SQLAlchemy 모델). 스키마는 Alembic (`db/migrations/versions`), 서버 시작 시 자동 upgrade. 예전 create_all DB 는 기준선(0001)으로 표시 후 올림
+  - 모델 바꾼 뒤: `cd backend; uv run alembic revision --autogenerate -m "설명"` → 생성 파일 확인 → 커밋
+- 백업: 표를 JSON(gzip) 으로 (DB 종류 무관, 시세 캐시 제외). `uv run laughtale backup`, 복원은 빈 DB 에 `uv run laughtale restore 파일`. 스케줄러가 매일 03:30, 최근 14개 보관 (LT_BACKUP_DIR, LT_BACKUP_KEEP). 데스크탑에서는 백업 폴더를 개인 클라우드 동기화 폴더로 지정 권장
+- 수익률 추이: 스냅샷 없이 원장 + 과거 시세로 재계산 → 과거 거래를 고쳐도 추이가 바로 맞춰짐. 기간 수익률은 시간가중(TWR)
 - 차트: TradingView lightweight-charts (Apache 2.0, 상업 이용 가능, 화면에 TradingView 로고 표기 조건)
 - 색상: 한국식 (상승 빨강, 하락 파랑)
 

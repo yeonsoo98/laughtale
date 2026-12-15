@@ -49,5 +49,27 @@ def refresh():
     refresh_prices()
 
 
+@app.command()
+def backup(dest: str = typer.Option(None, help="저장 폴더 (기본 LT_BACKUP_DIR)"),
+           prices: bool = typer.Option(False, help="시세 캐시도 포함")):
+    """DB 백업 (JSON gzip). 최근 LT_BACKUP_KEEP 개만 보관."""
+    from pathlib import Path
+
+    from laughtale.db.backup import backup as run_backup
+
+    typer.echo(f"백업 완료: {run_backup(Path(dest) if dest else None, include_prices=prices)}")
+
+
+@app.command()
+def restore(path: str):
+    """백업 파일을 빈 DB 에 복원."""
+    from pathlib import Path
+
+    from laughtale.db.backup import restore as run_restore
+
+    for k, v in run_restore(Path(path)).items():
+        typer.echo(f"{k}: {v}")
+
+
 if __name__ == "__main__":
     app()

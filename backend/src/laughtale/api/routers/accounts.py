@@ -14,7 +14,7 @@ from laughtale.auth.deps import CurrentUser, SessionDep
 from laughtale.core.types import AccountType, AssetClass, Instrument, Market
 from laughtale.data.base import DataProviderError
 from laughtale.data.registry import get_provider
-from laughtale.db.models import Account, Asset, Transaction, User
+from laughtale.db.models import Account, Asset, Transaction, User, WatchItem
 from laughtale.modules.portfolio.service import build_positions
 from laughtale.modules.portfolio.valuation import MANUAL, fx_to_krw
 
@@ -236,6 +236,37 @@ def create_transaction(body: TxIn, user: CurrentUser, db: SessionDep):
     return _tx_out(t)
 
 
+@router.put("/transactions/{tx_id}", response_model=TxOut)
+def update_transaction(tx_id: int, body: TxIn, user: CurrentUser, db: SessionDep):
+    """거래 수정. 환율을 비우면: 날짜, 종목이 그대로면 기존 환율 유지, 바뀌었으면 새로 조회."""
+    t = db.get(Transaction, tx_id)
+    if not t or t.account.user_id != user.id:
+        raise HTTPException(404, "거래 없음")
+    _validate_tx(body)
+    _own_account(db, user, body.account_id)
+    asset = db.get(Asset, body.asset_id)
+    if not asset:
+        raise HTTPException(404, "종목 없음")
+    fx = body.fx_rate
+    if fx is None:
+        if body.trade_date == t.trade_date and body.asset_id == t.asset_id:
+            fx = t.fx_rate
+        else:  # 쓰기 전에 조회 (시세 캐시는 별도 세션에서 저장)
+            fx = fx_to_krw(db, asset.currency, body.trade_date)
+            if fx is None:
+                raise HTTPException(502, f"{body.trade_date} {asset.currency} 환율 조회 실패, fx_rate 직접 입력 필요")
+    old_account = t.account_id
+    for k, v in body.model_dump(exclude={"fx_rate"}).items():
+        setattr(t, k, v)
+    t.fx_rate = fx
+    db.flush()
+    for acc_id in {old_account, body.account_id}:
+        _check_ledger(db, acc_id)
+    db.commit()
+    db.refresh(t)
+    return _tx_out(t)
+
+
 @router.delete("/transactions/{tx_id}", status_code=204)
 def delete_transaction(tx_id: int, user: CurrentUser, db: SessionDep):
     t = db.get(Transaction, tx_id)
@@ -346,3 +377,43 @@ def _resolve_currency(ain: AssetIn) -> str:
         return "KRW"
     p = get_provider(ain.provider)
     return p.currency(ain.symbol).upper() if hasattr(p, "currency") else "USD"
+
+
+# ---------- 관심 종목 ----------
+class WatchOut(BaseModel):
+    id: int
+    memo: str
+    asset: AssetOut
+
+
+@router.get("/watchlist", response_model=list[WatchOut])
+def list_watch(user: CurrentUser, db: SessionDep):
+    rows = db.scalars(select(WatchItem).where(WatchItem.user_id == user.id).order_by(WatchItem.id))
+    return [WatchOut(id=w.id, memo=w.memo, asset=_asset_out(w.asset)) for w in rows]
+
+
+class WatchIn(BaseModel):
+    asset_id: int
+    memo: str = Field(default="", max_length=200)
+
+
+@router.post("/watchlist", response_model=WatchOut, status_code=201)
+def add_watch(body: WatchIn, user: CurrentUser, db: SessionDep):
+    a = db.get(Asset, body.asset_id)
+    if not a:
+        raise HTTPException(404, "종목 없음")
+    if db.scalar(select(WatchItem).where(WatchItem.user_id == user.id, WatchItem.asset_id == a.id)):
+        raise HTTPException(409, "이미 관심 종목")
+    w = WatchItem(user_id=user.id, asset_id=a.id, memo=body.memo)
+    db.add(w)
+    db.commit()
+    return WatchOut(id=w.id, memo=w.memo, asset=_asset_out(a))
+
+
+@router.delete("/watchlist/{watch_id}", status_code=204)
+def remove_watch(watch_id: int, user: CurrentUser, db: SessionDep):
+    w = db.get(WatchItem, watch_id)
+    if not w or w.user_id != user.id:
+        raise HTTPException(404, "관심 종목 없음")
+    db.delete(w)
+    db.commit()

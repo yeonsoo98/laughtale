@@ -126,3 +126,17 @@ class PoneglyphRecord(TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(200))
     asof: Mapped[date] = mapped_column(Date)
     spec: Mapped[dict] = mapped_column(JSON)
+
+
+class WatchItem(TimestampMixin, Base):
+    """관심 종목. 스케줄러가 보유 종목과 함께 시세를 미리 받아 둔다."""
+
+    __tablename__ = "watch_items"
+    __table_args__ = (UniqueConstraint("user_id", "asset_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"))
+    memo: Mapped[str] = mapped_column(String(200), default="")
+
+    asset: Mapped[Asset] = relationship()

@@ -1,29 +1,39 @@
-"""정기 작업: 매일 장 마감 후 관심 종목 시세 캐시 갱신. `laughtale scheduler` 로 실행."""
+"""정기 작업. `laughtale scheduler` 로 실행.
+
+- 시세: 장 마감 후 보유 종목(거래가 있는 종목), 관심 종목, 그 통화의 원화 환율을 미리 받아 둠
+- 백업: 매일 새벽 DB 백업 (LT_BACKUP_DIR)
+"""
 
 import logging
 from datetime import date, timedelta
 
 from apscheduler.schedulers.blocking import BlockingScheduler
+from sqlalchemy import select
 
 from laughtale.data.prices import get_bars
 from laughtale.db.base import SessionLocal, init_db
+from laughtale.db.models import Asset, Transaction, WatchItem
 
 log = logging.getLogger(__name__)
+MANUAL = "manual"
+HISTORY_DAYS = 365 * 5
 
-# TODO(1단계): 사용자 보유 종목, 관심 종목 테이블에서 읽기
-WATCHLIST = [
-    ("krx", "005930"), ("krx", "069500"),       # 삼성전자, KODEX 200
-    ("yahoo", "SPY"), ("yahoo", "QQQ"),
-    ("yahoo", "GC=F"), ("yahoo", "CL=F"),       # 금, WTI 선물
-    ("yahoo", "TLT"), ("yahoo", "KRW=X"),       # 미 장기채 ETF, 원달러
-    ("upbit", "KRW-BTC"), ("upbit", "KRW-ETH"),
-]
+
+def targets(db) -> list[tuple[str, str]]:
+    """갱신 대상 (provider, symbol). 수동 자산은 시세가 없어 제외."""
+    ids = set(db.scalars(select(Transaction.asset_id).distinct())) | set(db.scalars(select(WatchItem.asset_id)))
+    assets = list(db.scalars(select(Asset).where(Asset.id.in_(ids or [0]))))
+    out = {(a.provider, a.symbol) for a in assets if a.provider != MANUAL}
+    out |= {("yahoo", f"{a.currency}KRW=X") for a in assets if a.currency != "KRW"}
+    return sorted(out)
 
 
 def refresh_prices() -> None:
-    start = date.today() - timedelta(days=365 * 5)
+    start = date.today() - timedelta(days=HISTORY_DAYS)
     with SessionLocal() as db:
-        for provider, symbol in WATCHLIST:
+        todo = targets(db)
+        log.info("시세 갱신 대상 %d개", len(todo))
+        for provider, symbol in todo:
             try:
                 n = len(get_bars(db, provider, symbol, start))
                 log.info("refresh %s %s: %d bars", provider, symbol, n)
@@ -31,10 +41,20 @@ def refresh_prices() -> None:
                 log.exception("refresh 실패 %s %s", provider, symbol)
 
 
+def daily_backup() -> None:
+    from laughtale.db.backup import backup
+
+    try:
+        log.info("백업 완료: %s", backup())
+    except Exception:
+        log.exception("백업 실패")
+
+
 def run() -> None:
     init_db()
     sched = BlockingScheduler(timezone="Asia/Seoul")
-    sched.add_job(refresh_prices, "cron", day_of_week="mon-sat", hour=7, minute=0)  # 미국장 마감 후
+    sched.add_job(refresh_prices, "cron", day_of_week="tue-sat", hour=7, minute=0)  # 미국장 마감 후
     sched.add_job(refresh_prices, "cron", day_of_week="mon-fri", hour=16, minute=0)  # 국내장 마감 후
+    sched.add_job(daily_backup, "cron", hour=3, minute=30)
     log.info("scheduler 시작")
     sched.start()

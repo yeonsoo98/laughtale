@@ -44,8 +44,25 @@ def get_session() -> Iterator[Session]:
         yield s
 
 
-def init_db() -> None:
-    """스켈레톤 단계: 테이블 자동 생성. 스키마가 안정되면 Alembic 마이그레이션으로 전환."""
-    from laughtale.db import models  # noqa: F401  (테이블 등록)
+BASELINE = "0001"  # create_all 시절 스키마와 같은 첫 마이그레이션
 
-    Base.metadata.create_all(engine)
+
+def init_db() -> None:
+    """스키마를 최신으로 (Alembic upgrade head).
+
+    create_all 로 만들어진 예전 DB(테이블은 있고 alembic_version 은 없음)는 기준선으로 표시한 뒤 올림.
+    """
+    from importlib.resources import files
+
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import inspect
+
+    cfg = Config()
+    cfg.set_main_option("script_location", str(files("laughtale.db") / "migrations"))
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        tables = set(inspect(conn).get_table_names())
+        if "users" in tables and "alembic_version" not in tables:
+            command.stamp(cfg, BASELINE)
+        command.upgrade(cfg, "head")

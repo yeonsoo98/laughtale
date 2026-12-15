@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 import type { Chart, Page, Table } from "./types";
 import { fmt, toneOf } from "./format";
 import { LineChart } from "../components/PriceChart";
@@ -85,12 +85,13 @@ function PgTable({ t }: { t: Table }) {
 }
 
 function PgChart({ c }: { c: Chart }) {
+  const lines = useMemo(() => (c.kind === "line" ? lineSeries(c) : []), [c]);
   return (
     <section className="pg-block pg-chart">
       <h3>{c.title}</h3>
       {c.note && <p className="muted">{c.note}</p>}
       {c.kind === "hbar" ? <HBar c={c} /> :
-       c.kind === "line" ? <LineChart height={260} series={lineSeries(c)} /> :
+       c.kind === "line" ? <><LineLegend lines={lines} /><LineChart height={260} series={lines} /></> :
        <p className="muted">{c.kind} 차트는 아직 렌더러에 없음</p>}
     </section>
   );
@@ -113,7 +114,15 @@ function HBar({ c }: { c: Chart }) {
   );
 }
 
-const PALETTE = ["#e5484d", "#3e63dd", "#12a594", "#f76b15", "#8e4ec6", "#64748b"];
+const PALETTE = ["#1e293b", "#94a3b8", "#12a594", "#f76b15", "#8e4ec6", "#64748b"];
+
+function LineLegend({ lines }: { lines: { name: string; color: string }[] }) {
+  return (
+    <p className="pg-legend">
+      {lines.map((l) => <span key={l.name}><i style={{ background: l.color }} />{l.name}</span>)}
+    </p>
+  );
+}
 function lineSeries(c: Chart) {
   const names = [...new Set(c.data.map((d) => d.series as string))];
   return names.map((n, i) => ({ name: n, color: PALETTE[i % PALETTE.length], points: c.data.filter((d) => d.series === n).map((d) => ({ date: d.date, value: d.value })) }));

@@ -6,7 +6,7 @@ from sqlalchemy import select
 from laughtale.auth.deps import CurrentUser, SessionDep
 from laughtale.db.models import PoneglyphRecord
 from laughtale.modules.portfolio import onepage
-from laughtale.modules.portfolio.valuation import load_portfolio
+from laughtale.modules.portfolio.valuation import load_history, load_portfolio
 from laughtale.poneglyph import Page
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
@@ -30,13 +30,13 @@ def holdings(user: CurrentUser, db: SessionDep):
 
 @router.get("/onepage", response_model=Page)
 def portfolio_onepage(user: CurrentUser, db: SessionDep):
-    return onepage.build(load_portfolio(db, user.id))
+    return onepage.build(load_portfolio(db, user.id), history=load_history(db, user.id))
 
 
 @router.post("/onepage/save", status_code=201)
 def save_onepage(user: CurrentUser, db: SessionDep):
     """오늘의 한 장 요약을 기록으로 저장 (같은 날 다시 저장하면 덮어씀)."""
-    page = onepage.build(load_portfolio(db, user.id))
+    page = onepage.build(load_portfolio(db, user.id), history=load_history(db, user.id))
     rec = db.scalar(select(PoneglyphRecord).where(
         PoneglyphRecord.user_id == user.id, PoneglyphRecord.kind == "portfolio",
         PoneglyphRecord.asof == date.today()))
@@ -48,3 +48,14 @@ def save_onepage(user: CurrentUser, db: SessionDep):
         db.add(rec)
     db.commit()
     return {"id": rec.id, "asof": rec.asof}
+
+
+@router.get("/history")
+def history(user: CurrentUser, db: SessionDep):
+    """일별 평가액, 투입 원금, 시간가중 지수(시작 100) 와 기간 수익률."""
+    h = load_history(db, user.id)
+    if h is None:
+        return {"points": [], "returns": {}}
+    return {"points": [{"date": d.date().isoformat(), "value": round(r["value"]), "invested": round(r["invested"]),
+                        "index": round(r["index"], 4)} for d, r in h.frame.iterrows()],
+            "returns": h.returns}
