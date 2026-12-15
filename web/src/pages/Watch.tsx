@@ -7,6 +7,8 @@ import { wonCompact, usdCompact } from "../poneglyph/format";
 import { PgPage } from "../poneglyph/PgPage";
 import type { Page } from "../poneglyph/types";
 import { help } from "../lib/glossary";
+import { Analysis } from "../components/Analysis";
+import { eps, price, sp, tone } from "../lib/num";
 
 type Quarter = { quarter: string; actual: number; estimate: number | null; surprise: number | null; method: string };
 type Calc = { quarters: Quarter[]; method: string[]; eps_fwd_label: string; analysts: number | null; yahoo: string | null; at: string | null; issue: string; base_is_user?: boolean };
@@ -14,7 +16,7 @@ type Row = {
   id: number; key: string; provider: string; symbol: string; name: string; currency: string; memo: string; target_per: number | null; note?: string;
   price?: number; change?: number; change_pct?: number; open?: number; high?: number; low?: number; volume?: number; value?: number;
   m1?: number | null; ytd?: number | null; from_high?: number | null; market_cap?: number | null;
-  eps_ttm?: number | null; per?: number | null; eps_fwd?: number | null; base_per?: number | null; fair?: number | null; upside?: number | null; calc?: Calc | null;
+  eps_ttm?: number | null; per?: number | null; ev_ebitda?: number | null; eps_fwd?: number | null; base_per?: number | null; fair?: number | null; upside?: number | null; calc?: Calc | null;
 };
 type Board = { groups: { name: string; count: number }[]; group: string | null; rows: Row[] };
 
@@ -23,7 +25,7 @@ const COLS: { key: string; label: string; def: boolean }[] = [
   { key: "high", label: "고가", def: false }, { key: "low", label: "저가", def: false },
   { key: "market_cap", label: "시가총액", def: true }, { key: "m1", label: "1개월", def: false }, { key: "ytd", label: "올해", def: true },
   { key: "from_high", label: "52주 고점 대비", def: false }, { key: "eps_ttm", label: "4분기 EPS", def: false },
-  { key: "per", label: "PER", def: true }, { key: "eps_fwd", label: "예상 EPS", def: false },
+  { key: "per", label: "PER", def: true }, { key: "ev_ebitda", label: "EV/EBITDA", def: true }, { key: "eps_fwd", label: "예상 EPS", def: false },
   { key: "fair", label: "적정주가", def: true }, { key: "upside", label: "상승여력", def: true }, { key: "memo", label: "메모", def: false },
 ];
 const DEFAULT_COLS = COLS.filter((c) => c.def).map((c) => c.key);
@@ -31,13 +33,7 @@ const SORTS: [string, string][] = [["mine", "직접 설정한 순"], ["chg_desc"
   ["upside", "상승여력 큰 순"], ["per", "PER 낮은 순"], ["name", "이름 순"]];
 const BASIS: [string, string][] = [["+1y", "내년 예상 EPS"], ["0y", "올해 예상 EPS"], ["ttm", "최근 4분기 EPS"]];
 
-const price = (v: number | null | undefined, ccy: string) =>
-  v == null ? "-" : ccy === "KRW" ? Math.round(v).toLocaleString("ko-KR") : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const big = (v: number | null | undefined, ccy: string) => (v == null ? "-" : ccy === "KRW" ? wonCompact(v) : usdCompact(v));
-const eps = (v: number | null | undefined, ccy: string) => (v == null ? "-" : ccy === "KRW" ? Math.round(v).toLocaleString("ko-KR") : v.toFixed(2));
-const sp = (v: number | null | undefined) => (v == null ? "-" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`);
-const tone = (v: number | null | undefined) => (v == null || v === 0 ? "" : v > 0 ? "up" : "down");
-const qLabel = (d: string) => `${d.slice(2, 4)}.${d.slice(5, 7)}`;
 
 export default function Watch() {
   const nav = useNavigate();
@@ -53,6 +49,7 @@ export default function Watch() {
   const [edit, setEdit] = useState(false);
   const [paste, setPaste] = useState(false);
   const [summary, setSummary] = useState<Page | null>(null);
+  const [notes, setNotes] = useState<Page | null>(null);
 
   const load = (refresh = false, g = group) => {
     setLoading(true); setError("");
@@ -116,6 +113,7 @@ export default function Watch() {
       case "eps_ttm": return <td key={k} className="num">{eps(r.eps_ttm, r.currency)}</td>;
       case "eps_fwd": return <td key={k} className="num">{eps(r.eps_fwd, r.currency)}</td>;
       case "per": return <td key={k} className="num">{r.per != null ? `${r.per.toFixed(1)}배` : r.eps_ttm != null && r.eps_ttm <= 0 ? <span className="muted">적자</span> : "-"}</td>;
+      case "ev_ebitda": return <td key={k} className="num">{r.ev_ebitda != null ? `${r.ev_ebitda.toFixed(1)}배` : "-"}</td>;
       case "fair": return <td key={k} className="num">{r.fair != null ? price(r.fair, r.currency) : "-"}{r.calc?.base_is_user && <span className="tag">기준 PER</span>}</td>;
       case "upside": return <td key={k} className={`num ${tone(r.upside)}`}>{sp(r.upside)}</td>;
       case "memo": return <td key={k} className="wrap muted">{r.memo}</td>;
@@ -126,7 +124,7 @@ export default function Watch() {
   return (
     <section className="watch">
       <h2>관심 종목</h2>
-      <p className="muted">묶음별로 한눈에. 종목 이름을 누르면 차트, '계산' 을 누르면 PER 와 적정주가를 어떻게 구했는지</p>
+      <p className="muted">묶음별로 한눈에. 종목 이름을 누르면 차트, '분석' 을 누르면 적정주가 범위, 배수 근거, 계산 풀이, 내 판단 기록</p>
 
       <div className="wtabs">
         {groups.map((g) => (
@@ -136,7 +134,9 @@ export default function Watch() {
         ))}
         <button className="plus" onClick={newGroup} title="새 묶음">+</button>
         <button className="ghost" onClick={() => setPaste(!paste)}>목록 붙여넣기로 가져오기</button>
+        <button className="ghost" onClick={() => notes ? setNotes(null) : api<{ page: Page }>("/watch/notes/onepage").then((x) => setNotes(x.page))}>{notes ? "판단 기록 닫기" : "내 판단 기록 채점"}</button>
       </div>
+      {notes && <div className="block"><PgPage page={notes} /></div>}
 
       {paste && <PasteImport onDone={(g) => { setPaste(false); if (g) setGroup(g); load(false, g ?? group); }} />}
 
@@ -152,7 +152,7 @@ export default function Watch() {
         {loading && <span className="muted">불러오는 중 (처음엔 종목마다 받느라 느림)</span>}
       </div>
 
-      <div className="tblset">
+      {rows.length > 0 && <div className="tblset">
         <div className="tblset-head"><b>표 설정</b><button className="ghost small" onClick={() => setCols(DEFAULT_COLS)}>초기화</button></div>
         <div className="tblset-opts">
           {COLS.map((c) => (
@@ -162,7 +162,7 @@ export default function Watch() {
             </label>
           ))}
         </div>
-      </div>
+      </div>}
 
       {edit && current && (
         <div className="toolbar">
@@ -205,12 +205,12 @@ export default function Watch() {
                           <button className="link danger" onClick={() => act(() => api(`/watch/items/${r.id}`, { method: "DELETE" }))}>빼기</button>
                         </>
                       ) : r.provider !== "manual" ? (
-                        <button className="link calc" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? "닫기" : "계산"}</button>
+                        <button className="link calc" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? "닫기" : "분석"}</button>
                       ) : r.memo ? <span className="muted" title={r.memo}>메모</span> : null}
                     </td>
                   </tr>
                   {open === r.id && (
-                    <tr className="calc-row"><td colSpan={4 + shown.length}><CalcCard r={r} onSaved={() => load()} /></td></tr>
+                    <tr className="calc-row"><td colSpan={4 + shown.length}><Analysis itemId={r.id} basis={basis} onSaved={() => load()} /></td></tr>
                   )}
                 </Fragment>
               ))}
@@ -226,56 +226,6 @@ export default function Watch() {
       )}
       {summary && <PgPage page={summary} />}
     </section>
-  );
-}
-
-/** '계산' 을 누르면 펼쳐지는 비고: 4분기 EPS, PER, 기준 PER, 예상 EPS, 적정주가 순서 */
-function CalcCard({ r, onSaved }: { r: Row; onSaved: () => void }) {
-  const c = r.calc;
-  const [per, setPer] = useState(r.target_per ? String(r.target_per) : "");
-  const [memo, setMemo] = useState(r.memo);
-  const [msg, setMsg] = useState("");
-  const save = async (body: object) => {
-    await api(`/watch/items/${r.id}`, { method: "PATCH", json: body });
-    setMsg("저장"); onSaved();
-  };
-  if (!c) return <div className="calc-card"><p className="muted">EPS 자료 없음</p></div>;
-  const qs = c.quarters;
-  const method = c.method.map((m) => (m === "gaap" ? "GAAP (회계 기준 그대로)" : m === "normalized" ? "조정 EPS (non-GAAP)" : m)).join(", ");
-  return (
-    <div className="calc-card">
-      {qs.length > 0 && (
-        <div className="quarters">
-          {qs.map((q) => (
-            <div key={q.quarter} className="q">
-              <small>{qLabel(q.quarter)} 분기</small>
-              <b>{eps(q.actual, r.currency)}</b>
-              {q.surprise != null && <small className={tone(q.surprise)}>예상 대비 {sp(q.surprise * 100)}</small>}
-            </div>
-          ))}
-        </div>
-      )}
-      <ol className="steps">
-        {r.eps_ttm != null && <li><span>최근 4분기 EPS 합</span><span>{qs.map((q) => eps(q.actual, r.currency)).join(" + ")} = <b>{eps(r.eps_ttm, r.currency)}</b></span></li>}
-        {r.per != null && <li><span>non-GAAP PER</span><span>현재가 {price(r.price, r.currency)} ÷ {eps(r.eps_ttm, r.currency)} = <b>{r.per.toFixed(1)}배</b></span></li>}
-        {r.base_per != null && <li><span>기준 PER</span><span><b>{r.base_per.toFixed(1)}배</b> {c.base_is_user ? "(직접 정한 값)" : "(지금 PER 이 유지된다고 가정)"}</span></li>}
-        {r.eps_fwd != null && r.per != null && <li><span>{c.eps_fwd_label} EPS</span><span><b>{eps(r.eps_fwd, r.currency)}</b>{c.analysts ? ` (애널리스트 ${c.analysts}명 평균)` : ""}</span></li>}
-        {r.fair != null && <li><span>적정주가</span><span>{r.base_per!.toFixed(1)} x {eps(r.eps_fwd, r.currency)} = <b>{price(r.fair, r.currency)}</b> <span className={tone(r.upside)}>(현재가 대비 {sp(r.upside)})</span></span></li>}
-      </ol>
-      {c.issue && <p className="calc-issue">{c.issue}</p>}
-      <div className="calc-edit">
-        <label>기준 PER 직접 정하기 <input type="number" step="0.5" min={0} value={per} placeholder={r.per ? r.per.toFixed(1) : "예: 25"} onChange={(e) => setPer(e.target.value)} style={{ width: 90 }} /></label>
-        <button className="ghost small" onClick={() => save(per ? { target_per: Number(per) } : { clear_target: true })}>적용</button>
-        {r.target_per != null && <button className="link" onClick={() => { setPer(""); save({ clear_target: true }); }}>지금 PER 로 되돌리기</button>}
-        <label>메모 <input value={memo} onChange={(e) => setMemo(e.target.value)} style={{ width: 260 }} /></label>
-        <button className="ghost small" onClick={() => save({ memo })}>저장</button>
-        {msg && <span className="ok">{msg}</span>}
-      </div>
-      <p className="muted small-note">
-        출처 Yahoo Finance Analysis ({c.yahoo}){method ? `, EPS 방식 ${method}` : ""}{c.at ? `, ${c.at.slice(0, 10)} 받음` : ""}.
-        대략값: 배수가 유지되고 예상치가 맞는다는 가정, 업종 평균과 금리, 성장 둔화는 반영 안 함
-      </p>
-    </div>
   );
 }
 

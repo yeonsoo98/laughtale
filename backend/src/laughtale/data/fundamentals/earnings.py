@@ -59,25 +59,98 @@ def fetch(provider: str, symbol: str) -> dict | None:
                     if period in ee.index:
                         est[period] = {"avg": _num(ee.loc[period].get("avg")), "n": _num(ee.loc[period].get("numberOfAnalysts"))}
             return {"yahoo": ys, "market_cap": cap, "quarters": quarters[-4:], "estimate": est,
-                    "currency": t.fast_info.get("currency")}
+                    "currency": t.fast_info.get("currency"), **_ev_parts(t), **_profile(t)}
         except Exception as e:  # noqa: BLE001  종목 하나 실패해도 표는 계속
             log.info("EPS 조회 실패 %s: %s", ys, e)
     return {"yahoo": None, "market_cap": None, "quarters": [], "estimate": {}}
 
 
-def cached(db: Session, provider: str, symbol: str) -> dict | None:
-    s = db.scalar(select(FundamentalSnapshot).where(FundamentalSnapshot.source == SOURCE, FundamentalSnapshot.symbol == f"{provider}:{symbol}"))
+def _row(df, names: tuple[str, ...]) -> list[tuple[str, float]]:
+    """재무표에서 첫 번째로 있는 행 → [(기간 끝, 값)] 최신순, 빈 값 제외."""
+    if df is None or df.empty:
+        return []
+    for n in names:
+        if n in df.index:
+            return [(str(c)[:10], v) for c, v in ((c, _num(df.loc[n, c])) for c in df.columns) if v is not None]
+    return []
+
+
+DEBT = ("Total Debt",)
+CASH = ("Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents")
+SHARES = ("Ordinary Shares Number", "Share Issued")
+EBITDA = ("Normalized EBITDA", "EBITDA")
+
+
+def _ev_parts(t) -> dict:
+    """EV/EBITDA 재료: 최근 4분기 EBITDA, 최근 분기 부채, 현금, 주식 수."""
+    try:
+        qi, qb = t.quarterly_income_stmt, t.quarterly_balance_sheet
+    except Exception:  # noqa: BLE001
+        return {}
+    q_ebitda = _row(qi, EBITDA)[:4]
+    debt, cash, shares = _row(qb, DEBT)[:1], _row(qb, CASH)[:1], _row(qb, SHARES)[:1]
+    return {"ebitda_q": q_ebitda, "debt": debt[0] if debt else None, "cash": cash[0] if cash else None,
+            "shares": _num(t.fast_info.get("shares")) or (shares[0][1] if shares else None)}
+
+
+def _profile(t) -> dict:
+    """업종 (같은 업종 비교용), EPS 성장률 예상 (PEG 용)."""
+    out: dict = {}
+    try:
+        info = t.info or {}
+        out["sector"], out["industry"] = info.get("sector") or "", info.get("industry") or ""
+        out["financial_currency"] = info.get("financialCurrency") or ""
+    except Exception as e:  # noqa: BLE001
+        log.info("업종 조회 실패: %s", e)
+    try:
+        g = t.growth_estimates
+        if g is not None and not g.empty and "stockTrend" in g.columns:
+            out["growth"] = {k: _num(g.loc[k, "stockTrend"]) for k in ("0y", "+1y", "LTG") if k in g.index}
+    except Exception as e:  # noqa: BLE001
+        log.info("성장률 예상 조회 실패: %s", e)
+    return out
+
+
+HIST_SOURCE = "yahoo_hist"
+HIST_TTL = timedelta(days=5)
+
+
+def fetch_history(provider: str, symbol: str, yahoo: str | None = None) -> dict:
+    """과거 범위용: 분기 EPS 발표 이력 (최대 12년, 조정 EPS, 분할 반영), 연간 EBITDA, 부채, 현금, 주식 수."""
+    import yfinance as yf
+
+    cands = [yahoo] if yahoo else yahoo_symbol(provider, symbol)
+    for ys in cands:
+        try:
+            t = yf.Ticker(ys)
+            ed = t.get_earnings_dates(limit=52)
+            eps = []
+            if ed is not None and not ed.empty and "Reported EPS" in ed.columns:
+                for d, r in ed.dropna(subset=["Reported EPS"]).sort_index().iterrows():
+                    eps.append((str(d)[:10], _num(r["Reported EPS"])))
+            ai, ab = t.income_stmt, t.balance_sheet
+            if not eps and provider == "krx":
+                continue
+            return {"yahoo": ys, "eps": [e for e in eps if e[1] is not None], "ebitda_a": _row(ai, EBITDA),
+                    "debt_a": _row(ab, DEBT), "cash_a": _row(ab, CASH), "shares_a": _row(ab, SHARES)}
+        except Exception as e:  # noqa: BLE001
+            log.info("과거 EPS 조회 실패 %s: %s", ys, e)
+    return {"yahoo": None, "eps": [], "ebitda_a": [], "debt_a": [], "cash_a": [], "shares_a": []}
+
+
+def cached(db: Session, provider: str, symbol: str, source: str = SOURCE, ttl: timedelta = TTL) -> dict | None:
+    s = db.scalar(select(FundamentalSnapshot).where(FundamentalSnapshot.source == source, FundamentalSnapshot.symbol == f"{provider}:{symbol}"))
     if s is None:
         return None
     at = s.fetched_at if s.fetched_at.tzinfo else s.fetched_at.replace(tzinfo=UTC)
-    return {**s.data, "_fresh": datetime.now(UTC) - at < TTL, "_at": at.isoformat()}
+    return {**s.data, "_fresh": datetime.now(UTC) - at < ttl, "_at": at.isoformat()}
 
 
-def store(db: Session, provider: str, symbol: str, data: dict) -> None:
+def store(db: Session, provider: str, symbol: str, data: dict, source: str = SOURCE) -> None:
     key = f"{provider}:{symbol}"
-    s = db.scalar(select(FundamentalSnapshot).where(FundamentalSnapshot.source == SOURCE, FundamentalSnapshot.symbol == key))
+    s = db.scalar(select(FundamentalSnapshot).where(FundamentalSnapshot.source == source, FundamentalSnapshot.symbol == key))
     if s is None:
-        s = FundamentalSnapshot(source=SOURCE, symbol=key, data=data)
+        s = FundamentalSnapshot(source=source, symbol=key, data=data)
         db.add(s)
     else:
         s.data, s.fetched_at = data, datetime.now(UTC)

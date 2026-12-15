@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from laughtale.data.base import DataProviderError
 from laughtale.data.fundamentals import earnings
 from laughtale.data.prices import get_bars
+from laughtale.modules.watch.multiples import ev_now
 from laughtale.modules.watch.quotes import _chg
 
 MANUAL = "manual"
@@ -107,7 +108,7 @@ def board_rows(db: Session, items: list[dict], refresh: bool = False, today: dat
         k = f"{it['provider']}:{it['symbol']}"
         c = earnings.cached(db, it["provider"], it["symbol"])
         eps[k] = c
-        if refresh or c is None or not c.get("_fresh"):
+        if refresh or c is None or not c.get("_fresh") or "ebitda_q" not in c:  # 예전 형식 캐시는 다시 받음
             need.append((it["provider"], it["symbol"]))
     if need:  # 네트워크는 동시에, DB 쓰기는 여기서
         with ThreadPoolExecutor(max_workers=8) as ex:
@@ -127,5 +128,8 @@ def board_rows(db: Session, items: list[dict], refresh: bool = False, today: dat
             rows.append({**base, "note": "비상장, 시세 없음"})
             continue
         price = prices.get(base["key"], {})
-        rows.append({**base, **price, **valuation(price.get("price"), eps.get(base["key"]), it.get("target_per"), basis)})
+        data = eps.get(base["key"])
+        ev = ev_now(data, price.get("price")) if data else {}
+        rows.append({**base, **price, **valuation(price.get("price"), data, it.get("target_per"), basis),
+                     "ev_ebitda": ev.get("multiple"), "sector": (data or {}).get("sector", "")})
     return rows

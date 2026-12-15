@@ -168,6 +168,28 @@ class WatchItem(TimestampMixin, Base):
     position: Mapped[int] = mapped_column(Integer, default=0)  # 묶음 안 순서 (직접 설정한 순)
     target_per: Mapped[float | None] = mapped_column(Float, nullable=True)  # 적정주가 계산의 기준 PER (없으면 지금 PER)
     memo: Mapped[str] = mapped_column(String(200), default="")
+    scenarios: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # {"per": {bear, base, bull}, "ev": {...}} 배수
+
+    asset: Mapped[Asset] = relationship()
+
+
+class ValuationNote(Base):
+    """멀티플 판단 기록: 언제, 어떤 방식으로 몇 배를 줬고 그때 가격, 적정주가, 이유. 나중에 실제 주가와 비교."""
+
+    __tablename__ = "valuation_notes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    method: Mapped[str] = mapped_column(String(20))  # per, ev_ebitda
+    multiple: Mapped[float] = mapped_column(Float)
+    metric: Mapped[float | None] = mapped_column(Float, nullable=True)  # 곱한 값 (EPS 또는 EBITDA)
+    metric_label: Mapped[str] = mapped_column(String(40), default="")
+    price_at: Mapped[float] = mapped_column(Float)
+    fair: Mapped[float] = mapped_column(Float)
+    scenarios: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    memo: Mapped[str] = mapped_column(Text, default="")
 
     asset: Mapped[Asset] = relationship()
 

@@ -2,6 +2,7 @@
 
 import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -18,8 +19,14 @@ from laughtale.api.routers.accounts import (
 )
 from laughtale.auth.deps import CurrentUser, SessionDep
 from laughtale.core.types import AssetClass
-from laughtale.db.models import WatchItem
-from laughtale.modules.watch.board import EPS_BASIS, board_rows
+from laughtale.data.base import DataProviderError
+from laughtale.data.fundamentals import earnings
+from laughtale.data.prices import get_bars
+from laughtale.db.models import PriceBar, ValuationNote, WatchItem
+from laughtale.modules.watch.board import EPS_BASIS, board_rows, valuation
+from laughtale.modules.watch.multiples import ev_band, ev_now, peer_stats, peg, per_band, scenarios
+from laughtale.modules.watch.notes import build as notes_page
+from laughtale.modules.watch.notes import grade
 
 router = APIRouter(prefix="/watch", tags=["watch"])
 DEFAULT_GROUP = "관심 종목"
@@ -234,3 +241,184 @@ def import_commit(body: ImportIn, user: CurrentUser, db: SessionDep):
             skipped += 1
     db.commit()
     return {"added": added, "skipped": skipped}
+
+
+# ---------- 멀티플 분석 (계산 칸) ----------
+def _own(db, user_id: int, item_id: int) -> WatchItem:
+    w = db.get(WatchItem, item_id)
+    if not w or w.user_id != user_id:
+        raise HTTPException(404, "관심 종목 없음")
+    return w
+
+
+def _last_close(db, provider: str, symbol: str) -> float | None:
+    return db.scalar(select(PriceBar.close).where(PriceBar.provider == provider, PriceBar.symbol == symbol)
+                     .order_by(PriceBar.date.desc()).limit(1))
+
+
+def _peers(db, user_id: int, me: WatchItem, sector: str) -> list[dict]:
+    """내 관심 종목 전체에서 비교 대상: 같은 업종 (Yahoo 업종), 같은 묶음. 캐시된 자료만 씀 (빠름)."""
+    groups: dict[int, set[str]] = {}
+    assets = {}
+    for w in _items(db, user_id):
+        if w.asset.provider == MANUAL:
+            continue
+        groups.setdefault(w.asset_id, set()).add(w.group_name)
+        assets[w.asset_id] = w.asset
+    out = []
+    for aid, a in assets.items():
+        d = earnings.cached(db, a.provider, a.symbol)
+        if not d:
+            continue
+        price = _last_close(db, a.provider, a.symbol)
+        qs = [q["actual"] for q in d.get("quarters") or [] if q.get("actual") is not None]
+        ttm = sum(qs) if len(qs) == 4 else None
+        ev = ev_now(d, price) if price else {}
+        out.append({"key": f"{a.provider}:{a.symbol}", "name": a.name or a.symbol, "sector": d.get("sector", ""),
+                    "per": price / ttm if price and ttm and ttm > 0 else None, "ev": ev.get("multiple"),
+                    "same_sector": bool(sector) and d.get("sector") == sector, "same_group": me.group_name in groups[aid],
+                    "me": aid == me.asset_id})
+    return out
+
+
+@router.get("/items/{item_id}/analysis")
+def analysis(item_id: int, user: CurrentUser, db: SessionDep):
+    w = _own(db, user.id, item_id)
+    a = w.asset
+    if a.provider == MANUAL:
+        raise HTTPException(400, "비상장 종목은 시세가 없어 계산 안 함")
+    data = earnings.cached(db, a.provider, a.symbol)
+    if data is None or "ebitda_q" not in data:
+        earnings.store(db, a.provider, a.symbol, earnings.fetch(a.provider, a.symbol))
+        db.commit()
+        data = earnings.cached(db, a.provider, a.symbol)
+    hist = earnings.cached(db, a.provider, a.symbol, earnings.HIST_SOURCE, earnings.HIST_TTL)
+    if hist is None or not hist.get("_fresh"):
+        earnings.store(db, a.provider, a.symbol, earnings.fetch_history(a.provider, a.symbol, data.get("yahoo")), earnings.HIST_SOURCE)
+        db.commit()
+        hist = earnings.cached(db, a.provider, a.symbol, earnings.HIST_SOURCE, earnings.HIST_TTL)
+    today = date.today()
+    try:
+        bars = get_bars(db, a.provider, a.symbol, today - timedelta(days=365 * 11), today)
+    except (DataProviderError, KeyError, ValueError) as e:
+        raise HTTPException(502, f"시세 조회 실패: {e}") from e
+    if not bars:
+        raise HTTPException(502, "시세 없음")
+    closes = [(b.date, b.close) for b in bars]
+    price = closes[-1][1]
+    v = valuation(price, data, None, "+1y")
+    est = data.get("estimate") or {}
+    eps_options = {"+1y": (est.get("+1y") or {}).get("avg"), "0y": (est.get("0y") or {}).get("avg"), "ttm": v["eps_ttm"]}
+    analysts = {k: (est.get(k) or {}).get("n") for k in ("+1y", "0y")}
+    pb = per_band(hist.get("eps") or [], closes, a.currency)
+    ev = ev_now(data, price)
+    eb = ev_band(hist, closes)
+    peers = _peers(db, user.id, w, data.get("sector", ""))
+    same = [p for p in peers if p["same_sector"]]
+    basis_ko = f"같은 업종 ({data.get('sector')})"
+    if len(same) < 3:
+        same, basis_ko = [p for p in peers if p["same_group"]], f"같은 묶음 ({w.group_name})"
+    for p in peers:
+        p["in_set"] = p in same
+    me_key = f"{a.provider}:{a.symbol}"
+    saved = w.scenarios or {}
+    return {
+        "key": f"{a.provider}:{a.symbol}", "name": a.name or a.symbol, "currency": a.currency, "price": price,
+        "price_date": closes[-1][0].isoformat(), "sector": data.get("sector", ""), "industry": data.get("industry", ""),
+        "group": w.group_name, "yahoo": data.get("yahoo"), "fetched_at": data.get("_at"),
+        "per": {"current": v["per"], "eps_ttm": v["eps_ttm"], "eps": eps_options, "analysts": analysts,
+                "quarters": (v["calc"] or {}).get("quarters", []), "method": (v["calc"] or {}).get("method", []),
+                "issue": (v["calc"] or {}).get("issue", ""), "band": pb,
+                "peg": peg(v["per"], (data.get("growth") or {}).get("+1y")),
+                "peers": {**peer_stats(same, me_key, "per"), "basis": basis_ko},
+                "scenarios": scenarios(pb, v["per"], saved.get("per"))},
+        "ev": {**ev, "band": eb, "peers": {**peer_stats(same, me_key, "ev"), "basis": basis_ko},
+               "scenarios": scenarios(eb, ev.get("multiple"), saved.get("ev"))},
+        "peers": peers,
+        "notes": _notes(db, user.id, a.id),
+    }
+
+
+class ScenarioIn(BaseModel):
+    method: str = Field(pattern="^(per|ev)$")
+    bear: float | None = Field(default=None, gt=0, le=2000)
+    base: float | None = Field(default=None, gt=0, le=2000)
+    bull: float | None = Field(default=None, gt=0, le=2000)
+
+
+@router.put("/items/{item_id}/scenarios")
+def save_scenarios(item_id: int, body: ScenarioIn, user: CurrentUser, db: SessionDep):
+    """비관, 기준, 낙관 배수 저장. 셋 다 비우면 기본값 (과거 범위) 으로. PER 기준값은 표의 적정주가에도 씀."""
+    w = _own(db, user.id, item_id)
+    sc = dict(w.scenarios or {})
+    vals = {"bear": body.bear, "base": body.base, "bull": body.bull}
+    if all(x is None for x in vals.values()):
+        sc.pop(body.method, None)
+    else:
+        sc[body.method] = vals
+    w.scenarios = sc or None
+    if body.method == "per":
+        w.target_per = body.base
+    db.commit()
+    return {"ok": True}
+
+
+# ---------- 판단 기록 ----------
+def _closes_since(db, provider: str, symbol: str, since: date) -> list[tuple[date, float]]:
+    try:
+        return [(b.date, b.close) for b in get_bars(db, provider, symbol, since - timedelta(days=7), date.today())]
+    except (DataProviderError, KeyError, ValueError):
+        return []
+
+
+def _note_row(db, n: ValuationNote) -> dict:
+    created = n.created_at.date()
+    g = grade({"price_at": n.price_at, "fair": n.fair, "created": created}, _closes_since(db, n.asset.provider, n.asset.symbol, created))
+    return {"id": n.id, "date": created.isoformat(), "key": f"{n.asset.provider}:{n.asset.symbol}", "name": n.asset.name or n.asset.symbol,
+            "currency": n.asset.currency, "method": n.method, "method_ko": "PER" if n.method == "per" else "EV/EBITDA",
+            "multiple": n.multiple, "metric": n.metric, "metric_label": n.metric_label, "price_at": n.price_at, "fair": n.fair,
+            "scenarios": n.scenarios, "memo": n.memo, **g, "reached_txt": g["reached"] or "아직"}
+
+
+def _notes(db, user_id: int, asset_id: int | None = None) -> list[dict]:
+    q = select(ValuationNote).where(ValuationNote.user_id == user_id)
+    if asset_id is not None:
+        q = q.where(ValuationNote.asset_id == asset_id)
+    return [_note_row(db, n) for n in db.scalars(q.order_by(ValuationNote.created_at.desc()))]
+
+
+class NoteIn(BaseModel):
+    item_id: int
+    method: str = Field(pattern="^(per|ev_ebitda)$")
+    multiple: float = Field(gt=0, le=2000)
+    metric: float | None = None
+    metric_label: str = Field(default="", max_length=40)
+    price_at: float = Field(gt=0)
+    fair: float = Field(gt=0)
+    scenarios: dict | None = None
+    memo: str = Field(default="", max_length=2000)
+
+
+@router.post("/notes", status_code=201)
+def add_note(body: NoteIn, user: CurrentUser, db: SessionDep):
+    w = _own(db, user.id, body.item_id)
+    n = ValuationNote(user_id=user.id, asset_id=w.asset_id, method=body.method, multiple=body.multiple, metric=body.metric,
+                      metric_label=body.metric_label, price_at=body.price_at, fair=body.fair, scenarios=body.scenarios, memo=body.memo)
+    db.add(n)
+    db.commit()
+    return _note_row(db, n)
+
+
+@router.delete("/notes/{note_id}", status_code=204)
+def delete_note(note_id: int, user: CurrentUser, db: SessionDep):
+    n = db.get(ValuationNote, note_id)
+    if not n or n.user_id != user.id:
+        raise HTTPException(404, "기록 없음")
+    db.delete(n)
+    db.commit()
+
+
+@router.get("/notes/onepage")
+def notes_onepage(user: CurrentUser, db: SessionDep):
+    rows = _notes(db, user.id)
+    return {"rows": rows, "page": notes_page(rows).model_dump(mode="json")}

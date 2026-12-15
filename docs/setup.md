@@ -12,6 +12,7 @@
 | 금액 입력 (쉼표, 1,000만원 표시) | `web/src/components/AmountInput.tsx` |
 | 마지막 입력 기억 (브라우저 저장) | `web/src/lib/persist.ts` usePersistentState |
 | 시작하기 안내 (관심 종목, 계좌, 거래 순서) | 한눈에 보기 화면 위쪽, 다 하면 사라짐 |
+| 분석 패널 (멀티플 근거, EV/EBITDA, 판단 기록) | `web/src/components/Analysis.tsx`, 계산 `modules/watch/multiples.py`, 채점 `modules/watch/notes.py` |
 | 관심 종목 표, 적정주가 계산 | `web/src/pages/Watch.tsx`, `backend/src/laughtale/modules/watch/board.py`, API `api/routers/watch.py` |
 | 휴대폰 화면 | `styles.css` 의 `@media (max-width: 820px)` |
 
