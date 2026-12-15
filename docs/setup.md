@@ -16,6 +16,7 @@
 | 관심 종목 표, 적정주가 계산 | `web/src/pages/Watch.tsx`, `backend/src/laughtale/modules/watch/board.py`, API `api/routers/watch.py` |
 | 휴대폰 화면 | `styles.css` 의 `@media (max-width: 820px)` |
 
+- 내장 목록 (`data/aliases.py` 한글 이름, `modules/watch/groups.py` 추천 묶음) 은 사람이 적은 고정 목록이라 상장, 티커 변경이 생기면 직접 고침. 시세, 실적, 검색 결과는 매번 Yahoo 에서 새로 받음
 - KRX 개별 종목 전체 목록(FinanceDataReader)은 현재 404 → 내장 목록 + DART 키가 있으면 DART 회사 목록으로 보완
 
 ## 1. 지금 상태 (2026-12-15)

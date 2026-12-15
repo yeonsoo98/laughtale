@@ -12,9 +12,9 @@ GROUPS = {
             ("yahoo", "SNDK", "샌디스크", "equity"), ("yahoo", "PLTR", "팔란티어", "equity"),
         ],
     },
-    "private": {
-        "name": "비상장 관심 (시세 없음)",
-        "items": [("manual", "ANTHROPIC", "앤트로픽 (비상장)", "equity"), ("manual", "SPACEX", "스페이스X (비상장)", "equity")],
+    "new_listings": {
+        "name": "2026 신규 상장 (앤트로픽, 스페이스X)",
+        "items": [("yahoo", "ANT", "앤트로픽", "equity"), ("yahoo", "SPCX", "스페이스X", "equity")],
     },
     "kr_large": {
         "name": "국내 대형주 5",

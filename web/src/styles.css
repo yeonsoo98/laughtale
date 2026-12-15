@@ -266,3 +266,5 @@ table.mini-notes td, table.mini-notes th { font-size: 13px; }
   .an-head > .muted { font-size: 12px; }
 }
 main { min-width: 0; }
+.listing-alert { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 14px; margin: 12px 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.la-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

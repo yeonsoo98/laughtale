@@ -126,6 +126,8 @@ export default function Watch() {
       <h2>관심 종목</h2>
       <p className="muted">묶음별로 한눈에. 종목 이름을 누르면 차트, '분석' 을 누르면 적정주가 범위, 배수 근거, 계산 풀이, 내 판단 기록</p>
 
+      <ListingAlert onDone={() => load()} />
+
       <div className="wtabs">
         {groups.map((g) => (
           <button key={g.name} className={g.name === current ? "on" : ""} onClick={() => { setGroup(g.name); setOpen(null); }}>
@@ -289,6 +291,38 @@ function PasteImport({ onDone }: { onDone: (group: string | null) => void }) {
         </>
       )}
       {msg && <p className="ok">{msg}</p>}
+    </div>
+  );
+}
+
+type Listing = { asset_id: number; name: string; groups: string[]; candidate: { provider: string; symbol: string; name: string; currency: string; listed_name: string } };
+
+/** 비상장으로 담아 둔 종목이 상장했으면 알림 (이름으로 찾음 → 바꾸기는 직접 확인 후) */
+function ListingAlert({ onDone }: { onDone: () => void }) {
+  const [items, setItems] = useState<Listing[]>([]);
+  const [hidden, setHidden] = usePersistentState<number[]>("watch.listing.hidden", []);
+  const [msg, setMsg] = useState("");
+  useEffect(() => { api<Listing[]>("/watch/listing-check").then(setItems).catch(() => setItems([])); }, []);
+  const show = items.filter((x) => !hidden.includes(x.asset_id));
+  if (!show.length && !msg) return null;
+  const convert = async (x: Listing) => {
+    const c = x.candidate;
+    await api("/watch/convert", { method: "POST", json: { asset_id: x.asset_id, provider: c.provider, symbol: c.symbol, name: c.name, currency: c.currency } });
+    setItems(items.filter((y) => y.asset_id !== x.asset_id));
+    setMsg(`${x.name} → ${c.symbol} 로 바꿈 (묶음, 메모 그대로)`);
+    onDone();
+  };
+  return (
+    <div className="listing-alert">
+      <b>비상장으로 담아 둔 종목이 상장된 것 같음</b>
+      {show.map((x) => (
+        <div key={x.asset_id} className="la-row">
+          <span>{x.name} <span className="muted">({x.groups.join(", ")})</span> → <b>{x.candidate.symbol}</b> <span className="muted">{x.candidate.listed_name}</span></span>
+          <button className="small" onClick={() => convert(x)}>티커로 바꾸기</button>
+          <button className="link" onClick={() => setHidden([...hidden, x.asset_id])}>아님</button>
+        </div>
+      ))}
+      {msg && <span className="ok">{msg}</span>}
     </div>
   );
 }

@@ -259,8 +259,7 @@ def test_watch_groups(client):
 
     login(client, "wg_user")
     groups = {g["id"] for g in client.get("/api/watchlist/groups").json()}
-    assert {"us_tech", "kr_large", "private", "multi_asset"} <= groups
-    assert client.post("/api/watchlist/groups/private").json() == {"added": 2}
-    assert client.post("/api/watchlist/groups/private").json() == {"added": 0}  # 중복 없음
-    page = client.get("/api/watchlist/onepage").json()
-    assert all(r["note"] == "비상장, 시세 없음" for r in page["rows"])
+    assert {"us_tech", "kr_large", "new_listings", "multi_asset"} <= groups
+    assert client.post("/api/watchlist/groups/new_listings").json() == {"added": 2}
+    assert client.post("/api/watchlist/groups/new_listings").json() == {"added": 0}  # 중복 없음
+    assert sorted(w["asset"]["symbol"] for w in client.get("/api/watchlist").json()) == ["ANT", "SPCX"]  # 2026 상장 종목은 티커로

@@ -70,3 +70,29 @@ def test_groups_items_and_import(client, monkeypatch):
     assert client.delete("/api/watch/groups/국내").status_code == 204
     assert client.get("/api/watch/groups").json() == [{"name": "빅테크", "count": 1}]
     assert client.get("/api/watch/board", params={"basis": "bad"}).status_code == 400
+
+
+def test_listing_check_and_convert(client, monkeypatch):
+    """비상장으로 담은 종목이 상장하면 찾아 주고, 바꾸면 묶음과 메모를 유지."""
+    import laughtale.api.routers.watch as W
+    from laughtale.core.types import AssetClass, Instrument, Market
+    from laughtale.data import registry
+
+    W._listing_cache.clear()
+    hits = {"Zeta Rocket": [Instrument(symbol="ZRKT.TO", name="Zeta Rocket Corp", asset_class=AssetClass.EQUITY, market=Market.US, currency="CAD", provider="yahoo"),
+                            Instrument(symbol="ZRKT", name="Zeta Rocket Corp", asset_class=AssetClass.EQUITY, market=Market.US, currency="USD", provider="yahoo")]}
+    for p in registry.list_providers():
+        monkeypatch.setattr(p, "search", lambda q: hits.get(q, []))
+    login(client, "listing_user")
+    for name in ("Zeta Rocket (비상장)", "Nothing Yet", "앤트로픽 (비상장)"):
+        client.post("/api/watch/items", json={"group": "비상장", "provider": "manual", "symbol": f"manual:{name}", "name": name, "asset_class": "other", "currency": "USD", "memo": "메모"})
+    found = {x["name"]: x["candidate"]["symbol"] for x in client.get("/api/watch/listing-check").json()}
+    assert found == {"Zeta Rocket (비상장)": "ZRKT", "앤트로픽 (비상장)": "ANT"}  # 다른 거래소 (.TO) 제외, 한글은 내장 목록
+    aid = next(x["asset_id"] for x in client.get("/api/watch/listing-check").json() if x["candidate"]["symbol"] == "ZRKT")
+    r = client.post("/api/watch/convert", json={"asset_id": aid, "provider": "yahoo", "symbol": "ZRKT", "name": "제타 로켓"}).json()
+    assert r == {"changed": 1, "removed": 0}
+    monkeypatch.setattr("laughtale.modules.watch.board._prices_parallel", lambda items, today: {})
+    monkeypatch.setattr("laughtale.modules.watch.board.earnings.fetch", lambda p, s: {"yahoo": s, "market_cap": None, "quarters": [], "estimate": {}})
+    rows = client.get("/api/watch/board", params={"group": "비상장"}).json()["rows"]
+    z = next(x for x in rows if x["symbol"] == "ZRKT")
+    assert z["provider"] == "yahoo" and z["memo"].startswith("메모") and "ZRKT 로 전환" in z["memo"]

@@ -29,6 +29,8 @@ ALIASES: list[tuple[str, str, str, str, tuple[str, ...]]] = [
     (US, "MCD", "맥도날드", "equity", ()), (US, "DIS", "디즈니", "equity", ()), (US, "NKE", "나이키", "equity", ()),
     (US, "SBUX", "스타벅스", "equity", ("starbucks",)), (US, "XOM", "엑슨모빌", "equity", ()), (US, "CVX", "쉐브론", "equity", ()),
     (US, "BA", "보잉", "equity", ()), (US, "LMT", "록히드마틴", "equity", ()),
+    # 2026 신규 상장 (앤트로픽 2026-11-19, 스페이스X 2026-06-12, 둘 다 나스닥)
+    (US, "ANT", "앤트로픽", "equity", ("anthropic", "엔트로픽", "클로드")), (US, "SPCX", "스페이스X", "equity", ("spacex", "스페이스엑스", "spaceexploration")),
     (US, "XYZ", "블록 (스퀘어)", "equity", ("block", "스퀘어", "square", "sq")), (US, "ANET", "아리스타 네트웍스", "equity", ("아리스타", "arista")),
     (US, "CRSP", "크리스퍼 테라퓨틱스", "equity", ("crispr", "크리스퍼")), (US, "CEG", "컨스텔레이션 에너지", "equity", ("constellation",)),
     (US, "SMR", "뉴스케일 파워", "equity", ("nuscale", "nuscalepower", "뉴스케일")), (US, "FSLR", "퍼스트솔라", "equity", ("firstsolar",)),
@@ -42,7 +44,7 @@ ALIASES: list[tuple[str, str, str, str, tuple[str, ...]]] = [
     (US, "HIMS", "힘스앤허스", "equity", ("hims", "힘스")), (US, "CRWV", "코어위브", "equity", ("coreweave",)),
     (US, "CBRS", "세레브라스", "equity", ("cerebras",)), (US, "PHUN", "펀웨어", "equity", ("phunware",)),
     (US, "APP", "앱러빈", "equity", ("applovin",)), (US, "QS", "퀀텀스케이프", "equity", ("quantumscape",)),
-    (US, "INV", "인벤처 (Accelsius 모회사)", "equity", ("인벤처", "innventure", "accelsius", "액셀시우스")),
+    (US, "INV", "인벤처 (Accelsius 모회사)", "equity", ("인벤처", "innventure")),
     # 미국 ETF
     (US, "SPY", "미국 S&P500 (SPY)", "etf", ("s&p500", "에스앤피", "snp")), (US, "VOO", "미국 S&P500 (VOO)", "etf", ("s&p500",)),
     (US, "QQQ", "나스닥100 (QQQ)", "etf", ("나스닥",)), (US, "QQQM", "나스닥100 (QQQM)", "etf", ("나스닥",)),

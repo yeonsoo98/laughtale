@@ -1,5 +1,6 @@
 """관심 종목 표 (묶음별, 네이버 형식) + non-GAAP PER, 적정주가, 붙여넣기 가져오기."""
 
+import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
@@ -19,15 +20,18 @@ from laughtale.api.routers.accounts import (
 )
 from laughtale.auth.deps import CurrentUser, SessionDep
 from laughtale.core.types import AssetClass
+from laughtale.data.aliases import ALIASES, norm
 from laughtale.data.base import DataProviderError
 from laughtale.data.fundamentals import earnings
 from laughtale.data.prices import get_bars
+from laughtale.data.registry import get_provider
 from laughtale.db.models import PriceBar, ValuationNote, WatchItem
 from laughtale.modules.watch.board import EPS_BASIS, board_rows, valuation
 from laughtale.modules.watch.multiples import ev_band, ev_now, peer_stats, peg, per_band, scenarios
 from laughtale.modules.watch.notes import build as notes_page
 from laughtale.modules.watch.notes import grade
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/watch", tags=["watch"])
 DEFAULT_GROUP = "관심 종목"
 
@@ -422,3 +426,95 @@ def delete_note(note_id: int, user: CurrentUser, db: SessionDep):
 def notes_onepage(user: CurrentUser, db: SessionDep):
     rows = _notes(db, user.id)
     return {"rows": rows, "page": notes_page(rows).model_dump(mode="json")}
+
+
+# ---------- 비상장 → 상장 확인 ----------
+_listing_cache: dict[str, tuple[float, dict | None]] = {}
+LISTING_TTL = 6 * 3600.0
+
+
+def _clean_name(name: str) -> str:
+    return re.sub(r"\(.*?\)", "", name).strip()
+
+
+def find_listing(name: str, symbol: str) -> dict | None:
+    """비상장 종목 이름으로 상장 여부 찾기: 내장 목록 (한글) → Yahoo 검색 (영문 이름, 적어 둔 기호).
+
+    개별 주식이고 이름이 겹칠 때만 후보로 (레버리지 ETF, 선물 제외). 확정은 사용자가 화면에서.
+    """
+    import time
+
+    key = f"{name}|{symbol}"
+    hit = _listing_cache.get(key)
+    if hit and time.monotonic() - hit[0] < LISTING_TTL:
+        return hit[1]
+    q = _clean_name(name)
+    queries = [q, symbol.removeprefix("manual:")]
+    found = None
+    for prov, sym, nm, cls, extra in ALIASES:  # 한글 이름은 내장 목록에서
+        if prov != "krx" and cls == "equity" and norm(q) in (norm(nm), *(norm(e) for e in extra)):
+            found = {"provider": prov, "symbol": sym, "name": nm, "asset_class": cls, "currency": "USD", "listed_name": nm}
+            break
+    if found is None:
+        for text in dict.fromkeys(x for x in queries if x):
+            try:
+                hits = get_provider("yahoo").search(text)
+            except Exception as e:  # noqa: BLE001
+                log.info("상장 확인 검색 실패 %s: %s", text, e)
+                continue
+            for i in hits[:5]:
+                if i.asset_class != AssetClass.EQUITY or "." in i.symbol or "=" in i.symbol:
+                    continue
+                if norm(text) in norm(i.name) or norm(i.name).startswith(norm(text)[:6]):
+                    found = {"provider": "yahoo", "symbol": i.symbol, "name": q, "asset_class": "equity",
+                             "currency": i.currency or "USD", "listed_name": i.name}
+                    break
+            if found:
+                break
+    _listing_cache[key] = (time.monotonic(), found)
+    return found
+
+
+@router.get("/listing-check")
+def listing_check(user: CurrentUser, db: SessionDep):
+    """내 관심 종목 중 비상장 (이름만) 종목이 그 사이 상장했는지. 화면 위쪽 알림용."""
+    out, seen = [], set()
+    for w in _items(db, user.id):
+        a = w.asset
+        if a.provider != MANUAL or a.id in seen:
+            continue
+        seen.add(a.id)
+        c = find_listing(a.name or a.symbol, a.symbol)
+        if c:
+            out.append({"asset_id": a.id, "name": a.name, "groups": sorted({x.group_name for x in _items(db, user.id) if x.asset_id == a.id}),
+                        "candidate": c})
+    return out
+
+
+class ConvertIn(BaseModel):
+    asset_id: int  # 바꿀 비상장 자산
+    provider: str
+    symbol: str = Field(min_length=1, max_length=40)
+    name: str = Field(default="", max_length=200)
+    currency: str | None = None
+
+
+@router.post("/convert")
+def convert_listed(body: ConvertIn, user: CurrentUser, db: SessionDep):
+    """비상장 자산을 담은 내 관심 종목을 상장 종목으로 바꿈 (묶음, 순서, 메모 유지). 이미 같은 묶음에 있으면 비상장 쪽만 지움."""
+    new = get_or_create_asset(db, AssetIn(provider=body.provider, symbol=body.symbol, name=body.name, asset_class=AssetClass.EQUITY,
+                                          currency=body.currency or ("KRW" if body.provider == "krx" else "USD")))
+    changed = removed = 0
+    for w in [w for w in _items(db, user.id) if w.asset_id == body.asset_id]:
+        if w.asset.provider != MANUAL:
+            raise HTTPException(400, "비상장 종목만 바꿀 수 있음")
+        dup = db.scalar(select(WatchItem).where(WatchItem.user_id == user.id, WatchItem.asset_id == new.id, WatchItem.group_name == w.group_name))
+        if dup:
+            db.delete(w)
+            removed += 1
+        else:
+            w.asset_id = new.id
+            w.memo = (w.memo + " " if w.memo else "") + f"{date.today().isoformat()} 상장 확인, {body.symbol} 로 전환"
+            changed += 1
+    db.commit()
+    return {"changed": changed, "removed": removed}
