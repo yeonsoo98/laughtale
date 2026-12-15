@@ -16,7 +16,7 @@ function StartGuide() {
   }, []);
   if (hidden || !state) return null;
   const steps = [
-    { done: state.watch > 0, text: <>관심 종목 담기: <Link to="/market">시세, 관심 종목</Link> 아래 추천 묶음 버튼 한 번</> },
+    { done: state.watch > 0, text: <>관심 종목 담기: <Link to="/watch">관심 종목</Link> 에서 검색해 담거나 메모장 목록을 붙여넣기</> },
     { done: state.accounts > 0, text: <>계좌 만들기: <Link to="/portfolio">계좌, 거래</Link> 에서 증권사와 계좌 종류 (일반, ISA, 연금)</> },
     { done: state.txs > 0, text: <>거래 넣기: 한 건씩 입력하거나 CSV 로 한 번에. 그러면 이 화면에 내 자산 한 장이 생김</> },
     { done: false, text: <>실험해 보기: <Link to="/backtest">백테스트</Link> 에서 프리셋을 고르고 실행, "그때 샀다면" 으로 과거 매수 결과 확인</> },

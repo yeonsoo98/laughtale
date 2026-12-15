@@ -6,6 +6,7 @@
 |---|---|---|---|---|---|
 | 국내 주식, ETF | krx (FinanceDataReader) | 005930, 069500 | 일부 기능 KRX 계정 | 통과 | 2026-09 이후 KRX 익명 요청 제한, 막히면 LT_KRX_ID/PW |
 | 금 (국내) | krx | 411060 (ACE KRX금현물) | | 통과 | KRX 금시장 시세 자체는 data.go.kr 금융위원회 일반상품시세 API (무료 키) |
+| 분기 EPS, 예상 EPS | Yahoo Analysis (yfinance earnings_history, earnings_estimate) | AAPL, 005930.KS, 141080.KQ | 없음 | 통과 | 관심 종목 표 non-GAAP PER, 하루 캐시 (fundamental_snapshots, source yahoo_eps) |
 | 미국 주식, ETF | yahoo (yfinance) | SPY, QQQ | 없음 | 통과 | 비공식, IP 차단 잦음 → 캐시 필수, 장기적으로 증권사 API 를 주 출처로 |
 | 채권 | yahoo | TLT, SHY | 없음 | 통과 | 채권 ETF 로 대체. 금리 자체는 FRED |
 | 금, 원자재 선물 | yahoo | GC=F, CL=F, SI=F, HG=F | 없음 | 통과 | |

@@ -2,7 +2,17 @@
 
 from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from laughtale.core.types import AccountType, AssetClass, Market
@@ -146,14 +156,17 @@ class PoneglyphRecord(TimestampMixin, Base):
 
 
 class WatchItem(TimestampMixin, Base):
-    """관심 종목. 스케줄러가 보유 종목과 함께 시세를 미리 받아 둔다."""
+    """관심 종목. 묶음(group_name) 별로 같은 종목을 여러 번 담을 수 있음. 스케줄러가 시세를 미리 받아 둔다."""
 
     __tablename__ = "watch_items"
-    __table_args__ = (UniqueConstraint("user_id", "asset_id"),)
+    __table_args__ = (UniqueConstraint("user_id", "asset_id", "group_name", name="uq_watch_user_asset_group"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"))
+    group_name: Mapped[str] = mapped_column(String(40), default="관심 종목")
+    position: Mapped[int] = mapped_column(Integer, default=0)  # 묶음 안 순서 (직접 설정한 순)
+    target_per: Mapped[float | None] = mapped_column(Float, nullable=True)  # 적정주가 계산의 기준 PER (없으면 지금 PER)
     memo: Mapped[str] = mapped_column(String(200), default="")
 
     asset: Mapped[Asset] = relationship()

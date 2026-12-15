@@ -77,42 +77,41 @@ def get_or_create_asset(db: Session, body: AssetIn) -> Asset:
     return a
 
 
-@router.get("/assets/search", response_model=list[Instrument])
-def search_assets(_: CurrentUser, db: SessionDep, q: str, provider: str | None = None):
-    """한 칸 검색: 내장 한글 이름 목록과 등록된 종목을 먼저, 그다음 krx, upbit, yahoo 를 동시에 (하나가 실패해도 나머지).
+def _rank(nq: str, name: str, symbol: str, extra: tuple[str, ...] = ()) -> int | None:
+    """0 이름이나 코드가 정확히 같음, 1 그것으로 시작, 2 포함, None 무관."""
+    keys = [norm(name), symbol.lower(), *(norm(e) for e in extra)]
+    if nq in keys:
+        return 0
+    if any(k.startswith(nq) for k in keys):
+        return 1
+    if any(nq in k for k in keys):
+        return 2
+    return None
 
-    순서: 이름이나 코드가 정확히 같은 것 → 이름으로 시작 → 포함.
-    """
-    q = q.strip()
-    if not q:
-        return []
+
+def local_hits(db: Session, q: str, provider: str | None = None) -> list[tuple[int, Instrument]]:
+    """내장 한글 목록과 등록된 종목 (DB 만, 빠름)."""
     nq = norm(q)
     out: list[tuple[int, Instrument]] = []
-
-    def rank(name: str, symbol: str, extra: tuple[str, ...] = ()) -> int | None:
-        keys = [norm(name), symbol.lower(), *(norm(e) for e in extra)]
-        if nq in keys:
-            return 0
-        if any(k.startswith(nq) for k in keys):
-            return 1
-        if any(nq in k for k in keys):
-            return 2
-        return None
-
     for prov, sym, name, cls, extra in ALIASES:
         if provider and prov != provider:
             continue
-        r = rank(name, sym, extra)
+        r = _rank(nq, name, sym, extra)
         if r is not None:
             out.append((r, Instrument(symbol=sym, name=name, asset_class=cls, market=Market.KRX if prov == "krx" else Market.US,
                                       currency="KRW" if prov == "krx" else "USD", provider=prov)))
     for a in db.scalars(select(Asset).where(Asset.provider != MANUAL)):
         if provider and a.provider != provider:
             continue
-        r = rank(a.name, a.symbol)
+        r = _rank(nq, a.name, a.symbol)
         if r is not None:
             out.append((r, Instrument(symbol=a.symbol, name=a.name, asset_class=a.asset_class, market=a.market,
                                       currency=a.currency, provider=a.provider)))
+    return out
+
+
+def remote_hits(q: str, provider: str | None = None) -> list[tuple[int, Instrument]]:
+    """krx, upbit, yahoo 동시에 (DB 안 씀, 하나가 실패해도 나머지)."""
     names = [provider] if provider else ["krx", "upbit", "yahoo"]
 
     def one(n: str) -> list[Instrument]:
@@ -121,22 +120,40 @@ def search_assets(_: CurrentUser, db: SessionDep, q: str, provider: str | None =
         except DataProviderError:
             return []
 
-    try:
-        with ThreadPoolExecutor(max_workers=3) as ex:
-            remote = list(ex.map(one, names))
-    except KeyError as e:
-        raise HTTPException(404, str(e)) from e
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        remote = list(ex.map(one, names))
+    nq = norm(q)
+    out = []
     for hits in remote:
         for i in hits:
-            r = rank(i.name, i.symbol)
+            r = _rank(nq, i.name, i.symbol)
             out.append((r if r is not None else 3, i))
+    return out
+
+
+def merge_hits(hits: list[tuple[int, Instrument]], limit: int = 30) -> list[Instrument]:
     seen, result = set(), []
-    for _, i in sorted(out, key=lambda x: x[0]):  # 정렬은 안정적이라 같은 순위에서는 내장 목록, 등록 종목이 먼저
+    for _, i in sorted(hits, key=lambda x: x[0]):  # 안정 정렬: 같은 순위면 내장 목록, 등록 종목이 먼저
         k = (i.provider, i.symbol)
         if k not in seen:
             seen.add(k)
             result.append(i)
-    return result[:30]
+    return result[:limit]
+
+
+@router.get("/assets/search", response_model=list[Instrument])
+def search_assets(_: CurrentUser, db: SessionDep, q: str, provider: str | None = None):
+    """한 칸 검색: 내장 한글 이름 목록과 등록된 종목을 먼저, 그다음 krx, upbit, yahoo.
+
+    순서: 이름이나 코드가 정확히 같은 것 → 이름으로 시작 → 포함.
+    """
+    q = q.strip()
+    if not q:
+        return []
+    try:
+        return merge_hits(local_hits(db, q, provider) + remote_hits(q, provider))
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
 
 
 @router.post("/assets", response_model=AssetOut)
@@ -484,6 +501,12 @@ class WatchOut(BaseModel):
     asset: AssetOut
 
 
+def _next_pos(db, user_id: int, group: str) -> int:
+    from sqlalchemy import func
+
+    return (db.scalar(select(func.max(WatchItem.position)).where(WatchItem.user_id == user_id, WatchItem.group_name == group)) or 0) + 1
+
+
 @router.get("/watchlist", response_model=list[WatchOut])
 def list_watch(user: CurrentUser, db: SessionDep):
     rows = db.scalars(select(WatchItem).where(WatchItem.user_id == user.id).order_by(WatchItem.id))
@@ -493,6 +516,7 @@ def list_watch(user: CurrentUser, db: SessionDep):
 class WatchIn(BaseModel):
     asset_id: int
     memo: str = Field(default="", max_length=200)
+    group_name: str = Field(default="관심 종목", min_length=1, max_length=40)
 
 
 @router.post("/watchlist", response_model=WatchOut, status_code=201)
@@ -500,9 +524,9 @@ def add_watch(body: WatchIn, user: CurrentUser, db: SessionDep):
     a = db.get(Asset, body.asset_id)
     if not a:
         raise HTTPException(404, "종목 없음")
-    if db.scalar(select(WatchItem).where(WatchItem.user_id == user.id, WatchItem.asset_id == a.id)):
-        raise HTTPException(409, "이미 관심 종목")
-    w = WatchItem(user_id=user.id, asset_id=a.id, memo=body.memo)
+    if db.scalar(select(WatchItem).where(WatchItem.user_id == user.id, WatchItem.asset_id == a.id, WatchItem.group_name == body.group_name)):
+        raise HTTPException(409, "이미 이 묶음에 있음")
+    w = WatchItem(user_id=user.id, asset_id=a.id, memo=body.memo, group_name=body.group_name, position=_next_pos(db, user.id, body.group_name))
     db.add(w)
     db.commit()
     return WatchOut(id=w.id, memo=w.memo, asset=_asset_out(a))
@@ -528,7 +552,7 @@ def add_watch_group(group_id: str, user: CurrentUser, db: SessionDep):
     g = GROUPS.get(group_id)
     if not g:
         raise HTTPException(404, "묶음 없음")
-    have = {w.asset_id for w in db.scalars(select(WatchItem).where(WatchItem.user_id == user.id))}
+    have = {w.asset_id for w in db.scalars(select(WatchItem).where(WatchItem.user_id == user.id, WatchItem.group_name == g["name"]))}
     added = 0
     for provider, symbol, name, cls in g["items"]:
         currency = "USD" if provider == "yahoo" else "KRW"
@@ -536,7 +560,8 @@ def add_watch_group(group_id: str, user: CurrentUser, db: SessionDep):
             currency = "USD"
         a = get_or_create_asset(db, AssetIn(provider=provider, symbol=symbol, name=name, asset_class=cls, currency=currency))
         if a.id not in have:
-            db.add(WatchItem(user_id=user.id, asset_id=a.id, memo=g["name"]))
+            db.add(WatchItem(user_id=user.id, asset_id=a.id, group_name=g["name"], position=_next_pos(db, user.id, g["name"])))
+            db.flush()
             have.add(a.id)
             added += 1
     db.commit()
@@ -545,7 +570,11 @@ def add_watch_group(group_id: str, user: CurrentUser, db: SessionDep):
 
 @router.get("/watchlist/onepage")
 def watch_onepage(user: CurrentUser, db: SessionDep):
-    items = [(w.asset.provider, w.asset.symbol, w.asset.name or w.asset.symbol, w.asset.currency)
-             for w in db.scalars(select(WatchItem).where(WatchItem.user_id == user.id).order_by(WatchItem.id))]
+    seen: set[int] = set()
+    items = []
+    for w in db.scalars(select(WatchItem).where(WatchItem.user_id == user.id).order_by(WatchItem.id)):
+        if w.asset_id not in seen:  # 여러 묶음에 있는 종목은 한 번만
+            seen.add(w.asset_id)
+            items.append((w.asset.provider, w.asset.symbol, w.asset.name or w.asset.symbol, w.asset.currency))
     rows = quote_rows(db, items)
     return {"rows": rows, "page": watch_quotes.build(rows).model_dump(mode="json")}

@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from "./lib/auth";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Market from "./pages/Market";
+import Watch from "./pages/Watch";
 import Backtest from "./pages/Backtest";
 import Tax from "./pages/Tax";
 import Portfolio from "./pages/Portfolio";
@@ -14,7 +15,7 @@ import Leaders from "./pages/Leaders";
 
 const NAV: { group: string; items: { to: string; label: string }[] }[] = [
   { group: "내 자산", items: [{ to: "/", label: "한눈에 보기" }, { to: "/portfolio", label: "계좌, 거래" }, { to: "/tax", label: "절세" }, { to: "/records", label: "기록" }] },
-  { group: "시장", items: [{ to: "/market", label: "시세, 관심 종목" }] },
+  { group: "시장", items: [{ to: "/watch", label: "관심 종목" }, { to: "/market", label: "시세 차트" }] },
   { group: "분석", items: [{ to: "/backtest", label: "백테스트" }, { to: "/valuation", label: "가치평가" }, { to: "/leaders", label: "주도주" }, { to: "/forecast", label: "예측 검증" }] },
 ];
 
@@ -52,6 +53,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route path="/" element={<Summary />} />
             <Route path="/market" element={<Market />} />
+          <Route path="/watch" element={<Watch />} />
             <Route path="/records" element={<Records />} />
             <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/backtest" element={<Backtest />} />

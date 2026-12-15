@@ -12,6 +12,7 @@
 | 금액 입력 (쉼표, 1,000만원 표시) | `web/src/components/AmountInput.tsx` |
 | 마지막 입력 기억 (브라우저 저장) | `web/src/lib/persist.ts` usePersistentState |
 | 시작하기 안내 (관심 종목, 계좌, 거래 순서) | 한눈에 보기 화면 위쪽, 다 하면 사라짐 |
+| 관심 종목 표, 적정주가 계산 | `web/src/pages/Watch.tsx`, `backend/src/laughtale/modules/watch/board.py`, API `api/routers/watch.py` |
 | 휴대폰 화면 | `styles.css` 의 `@media (max-width: 820px)` |
 
 - KRX 개별 종목 전체 목록(FinanceDataReader)은 현재 404 → 내장 목록 + DART 키가 있으면 DART 회사 목록으로 보완

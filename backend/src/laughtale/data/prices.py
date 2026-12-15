@@ -5,6 +5,7 @@
 """
 
 import logging
+import time
 from datetime import date
 
 from sqlalchemy import delete, func, select, text
@@ -57,6 +58,10 @@ def _store(provider: str, symbol: str, bars: list[Bar]) -> bool:
                 own.execute(text("PRAGMA busy_timeout=5000"))
 
 
+_recent: dict[tuple[str, str], float] = {}  # 최근 끝부분을 다시 받은 시각 (같은 종목을 몇 분 안에 또 받지 않음)
+TAIL_TTL = 300.0
+
+
 def get_bars(db: Session, provider: str, symbol: str, start: date, end: date | None = None) -> list[Bar]:
     end = end or date.today()
     lo, hi = db.execute(
@@ -66,11 +71,15 @@ def get_bars(db: Session, provider: str, symbol: str, start: date, end: date | N
     p = get_provider(provider)
     if lo is None or lo > start:
         fetched = p.daily_bars(symbol, start, end)
+    elif hi <= end and time.monotonic() - _recent.get((provider, symbol), -1e9) < TAIL_TTL:
+        fetched = []  # 5분 안에 이미 끝부분을 받음
     elif hi < end:
         # 마지막 캐시일부터 다시 받음 (그날이 장중 미완성 봉이었을 수 있음)
         fetched = p.daily_bars(symbol, hi, end)
+        _recent[(provider, symbol)] = time.monotonic()
     elif hi == end:
         fetched = p.daily_bars(symbol, end, end)
+        _recent[(provider, symbol)] = time.monotonic()
     else:
         fetched = []
     _store(provider, symbol, fetched)

@@ -4,8 +4,7 @@ import { PRESETS, type Preset } from "../lib/presets";
 import { AssetSearch } from "../components/AssetSearch";
 import { usePersistentState } from "../lib/persist";
 import { CandleChart } from "../components/PriceChart";
-import { PgPage } from "../poneglyph/PgPage";
-import type { Page } from "../poneglyph/types";
+import { Link } from "react-router-dom";
 
 const RANGES = [
   { label: "3개월", days: 90 }, { label: "1년", days: 365 }, { label: "3년", days: 365 * 3 }, { label: "5년", days: 365 * 5 },
@@ -22,6 +21,9 @@ export default function Market() {
   const loadWatch = () => api<Watch[]>("/watchlist").then(setWatch).catch(() => setWatch([]));
   useEffect(() => { loadWatch(); }, []);
   const watched = watch.find((w) => w.asset.provider === asset.provider && w.asset.symbol === asset.symbol);
+  const [groups, setGroups] = useState<{ name: string }[]>([]);
+  const [target, setTarget] = usePersistentState("market.group", "관심 종목");
+  useEffect(() => { api<{ name: string }[]>("/watch/groups").then(setGroups).catch(() => setGroups([])); }, [watch.length]);
   const toggleWatch = async () => {
     try {
       if (watched) {
@@ -30,7 +32,7 @@ export default function Market() {
         const a = await api<{ id: number }>("/assets", { method: "POST", json: {
           provider: asset.provider, symbol: asset.symbol, name: asset.label, asset_class: asset.asset_class ?? GROUP_CLASS[asset.group] ?? "other",
         } });
-        await api("/watchlist", { method: "POST", json: { asset_id: a.id } });
+        await api("/watchlist", { method: "POST", json: { asset_id: a.id, group_name: groups.some((g) => g.name === target) ? target : groups[0]?.name ?? "관심 종목" } });
       }
       loadWatch();
     } catch (e) { setError(e instanceof Error ? e.message : "관심 종목 변경 실패"); }
@@ -59,10 +61,11 @@ export default function Market() {
 
   return (
     <section>
-      <h2>시세, 관심 종목</h2>
-      <p className="muted">종목을 검색해 차트를 보고, 자주 보는 종목은 관심 종목으로. 아래 관심 종목 표에서 종목을 누르면 차트가 바뀜</p>
+      <h2>시세 차트</h2>
+      <p className="muted">종목을 검색해 차트 보기. 여러 종목을 한눈에 보려면 <Link to="/watch">관심 종목</Link></p>
       <div className="toolbar">
         <AssetSearch value={asset} onPick={setAsset} quick={extra} />
+        {!watched && groups.length > 1 && <select value={target} onChange={(e) => setTarget(e.target.value)} title="담을 묶음">{groups.map((g) => <option key={g.name}>{g.name}</option>)}</select>}
         <button className="ghost" onClick={toggleWatch} title="관심 종목은 매일 장 마감 후 시세를 미리 받아 둠">
           {watched ? "관심 종목 해제" : "관심 종목 추가"}
         </button>
@@ -86,35 +89,6 @@ export default function Market() {
       )}
       {error && <div className="error">{error}</div>}
       <div className="panel"><CandleChart bars={bars} /></div>
-      <WatchBoard count={watch.length} onChange={loadWatch}
-        onPick={(r) => { const [provider, symbol] = String(r.key).split(/:(.+)/); setAsset({ provider, symbol, label: String(r.name), group: "관심 종목" }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
     </section>
-  );
-}
-
-type Group = { id: string; name: string; items: string[] };
-
-/** 관심 종목 한 장 + 추천 묶음 한 번에 추가 */
-function WatchBoard({ count, onChange, onPick }: { count: number; onChange: () => void; onPick: (row: Record<string, unknown>) => void }) {
-  const [page, setPage] = useState<Page | null>(null);
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [busy, setBusy] = useState("");  // 묶음 추가 중 (버튼 잠금)
-  const [loading, setLoading] = useState(false);  // 시세 불러오는 중 (버튼은 그대로)
-  const load = () => { setLoading(true); api<{ page: Page }>("/watchlist/onepage").then((r) => setPage(r.page)).finally(() => setLoading(false)); };
-  useEffect(() => { api<Group[]>("/watchlist/groups").then(setGroups); }, []);
-  useEffect(load, [count]);
-  const addGroup = async (g: Group) => {
-    setBusy(`${g.name} 추가 중`);
-    try { await api(`/watchlist/groups/${g.id}`, { method: "POST" }); onChange(); } finally { setBusy(""); }
-  };
-  return (
-    <div className="block">
-      <div className="toolbar">
-        <span className="muted">추천 묶음 추가:</span>
-        {groups.map((g) => <button key={g.id} className="ghost" title={g.items.join(", ")} onClick={() => addGroup(g)} disabled={!!busy}>{g.name}</button>)}
-        {(busy || loading) && <span className="muted">{busy || "시세 불러오는 중 (처음엔 종목마다 받느라 느림)"}</span>}
-      </div>
-      {page && <PgPage page={page} onRowClick={onPick} actions={<button className="ghost" onClick={load} disabled={loading}>새로고침</button>} />}
-    </div>
   );
 }
