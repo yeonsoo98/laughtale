@@ -26,8 +26,10 @@ def _make_engine():
         eng = create_engine(url, connect_args={"check_same_thread": False})
 
         @event.listens_for(eng, "connect")
-        def _fk_on(dbapi_conn, _):  # SQLite 는 외래키를 켜야 함
-            dbapi_conn.execute("PRAGMA foreign_keys=ON")
+        def _sqlite_pragmas(dbapi_conn, _):
+            dbapi_conn.execute("PRAGMA foreign_keys=ON")  # SQLite 는 외래키를 켜야 함
+            dbapi_conn.execute("PRAGMA journal_mode=WAL")  # 읽기와 쓰기가 서로 막지 않게
+            dbapi_conn.execute("PRAGMA busy_timeout=5000")
 
         return eng
     return create_engine(url, pool_pre_ping=True)

@@ -1,0 +1,120 @@
+import { Fragment, type ReactNode } from "react";
+import type { Chart, Page, Table } from "./types";
+import { fmt, toneOf } from "./format";
+import { LineChart } from "../components/PriceChart";
+
+/** Poneglyph 한 장 렌더러. 어떤 자료의 명세든 같은 모양으로 그림. */
+export function PgPage({ page, actions }: { page: Page; actions?: ReactNode }) {
+  return (
+    <article className="pg">
+      <header className="pg-head">
+        <div>
+          <h2>{page.title}</h2>
+          <p className="muted">{page.asof} 기준{page.subtitle ? `, ${page.subtitle}` : ""}</p>
+        </div>
+        {actions && <div className="pg-actions">{actions}</div>}
+      </header>
+      <Lead page={page} />
+      {page.empty && <p className="pg-empty">{page.empty}</p>}
+      {page.insights.length > 0 && (
+        <ul className="pg-insights">{page.insights.map((s, i) => <li key={i}>{s}</li>)}</ul>
+      )}
+      {page.table && <PgTable t={page.table} />}
+      {page.charts.length > 0 && (
+        <div className="pg-charts">{page.charts.map((c, i) => <PgChart key={i} c={c} />)}</div>
+      )}
+      {page.sources.length > 0 && (
+        <footer className="pg-sources">
+          출처: {page.sources.map((s, i) => <span key={i}>{i > 0 && " / "}{s.name}{s.method ? ` (${s.method})` : ""}</span>)}
+        </footer>
+      )}
+    </article>
+  );
+}
+
+function Lead({ page }: { page: Page }) {
+  const figs = Object.fromEntries(page.figures.map((f) => [f.key, f]));
+  const parts = page.lead.split(/(\{[a-z_0-9]+\})/g);
+  return (
+    <p className="pg-lead">
+      {parts.map((p, i) => {
+        const m = p.match(/^\{([a-z_0-9]+)\}$/);
+        const f = m && figs[m[1]];
+        if (!f) return <Fragment key={i}>{p}</Fragment>;
+        return <b key={i} className={f.tone === "neutral" ? "" : f.tone} title={f.label}>{fmt(f.value, f.format, true)}</b>;
+      })}
+    </p>
+  );
+}
+
+function PgTable({ t }: { t: Table }) {
+  const barCols = t.columns.filter((c) => c.bar);
+  const ext = Object.fromEntries(barCols.map((c) => [c.key, Math.max(1e-9, ...t.rows.map((r) => Math.abs(Number(r[c.key]) || 0)))]));
+  const cell = (row: Record<string, unknown>, c: Table["columns"][number], isTotal = false) => {
+    const v = row[c.key];
+    const cls = [c.format !== "text" ? "num" : "", c.tone_by_sign ? toneOf(v) : ""].join(" ");
+    if (c.bar && typeof v === "number" && !isTotal) {
+      const w = (Math.abs(v) / ext[c.key]) * 40;
+      return (
+        <td key={c.key} className={cls}>
+          <span className="pg-cellbar">
+            <svg width="84" height="10" aria-hidden="true">
+              <line x1="42" x2="42" y1="0" y2="10" className="pg-zero" />
+              <rect x={v >= 0 ? 42 : 42 - w} y="1" width={w} height="8" rx="2" className={v >= 0 ? "pg-bar-up" : "pg-bar-down"} />
+            </svg>
+            {fmt(v, c.format)}
+          </span>
+        </td>
+      );
+    }
+    return <td key={c.key} className={cls}>{fmt(v, c.format)}</td>;
+  };
+  return (
+    <section className="pg-block">
+      <h3>{t.title}</h3>
+      {t.note && <p className="muted">{t.note}</p>}
+      <div className="table-wrap">
+        <table className="stats wide">
+          <thead><tr>{t.columns.map((c) => <th key={c.key} className={c.format !== "text" ? "num" : ""}>{c.label}</th>)}</tr></thead>
+          <tbody>{t.rows.map((r, i) => <tr key={i}>{t.columns.map((c) => cell(r, c))}</tr>)}</tbody>
+          {t.total && <tfoot><tr>{t.columns.map((c) => cell(t.total!, c, true))}</tr></tfoot>}
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function PgChart({ c }: { c: Chart }) {
+  return (
+    <section className="pg-block pg-chart">
+      <h3>{c.title}</h3>
+      {c.note && <p className="muted">{c.note}</p>}
+      {c.kind === "hbar" ? <HBar c={c} /> :
+       c.kind === "line" ? <LineChart height={260} series={lineSeries(c)} /> :
+       <p className="muted">{c.kind} 차트는 아직 렌더러에 없음</p>}
+    </section>
+  );
+}
+
+function HBar({ c }: { c: Chart }) {
+  const max = Math.max(1e-9, ...c.data.map((d) => Math.abs(d.value)));
+  return (
+    <table className="pg-hbar">
+      <tbody>
+        {c.data.map((d, i) => (
+          <tr key={i}>
+            <th>{d.label}</th>
+            <td><span className="pg-hbar-fill" style={{ width: `${(Math.abs(d.value) / max) * 100}%` }} /></td>
+            <td className="num">{fmt(d.value, c.format)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const PALETTE = ["#e5484d", "#3e63dd", "#12a594", "#f76b15", "#8e4ec6", "#64748b"];
+function lineSeries(c: Chart) {
+  const names = [...new Set(c.data.map((d) => d.series as string))];
+  return names.map((n, i) => ({ name: n, color: PALETTE[i % PALETTE.length], points: c.data.filter((d) => d.series === n).map((d) => ({ date: d.date, value: d.value })) }));
+}

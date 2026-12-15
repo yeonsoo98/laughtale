@@ -6,10 +6,14 @@ import Market from "./pages/Market";
 import Backtest from "./pages/Backtest";
 import Tax from "./pages/Tax";
 import Portfolio from "./pages/Portfolio";
+import Summary from "./pages/Summary";
+import Records from "./pages/Records";
 
 const NAV = [
-  { to: "/", label: "시세" },
+  { to: "/", label: "요약" },
   { to: "/portfolio", label: "포트폴리오" },
+  { to: "/records", label: "기록" },
+  { to: "/market", label: "시세" },
   { to: "/backtest", label: "백테스트" },
   { to: "/tax", label: "절세" },
 ];
@@ -41,7 +45,9 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
           <Route element={<Layout />}>
-            <Route path="/" element={<Market />} />
+            <Route path="/" element={<Summary />} />
+            <Route path="/market" element={<Market />} />
+            <Route path="/records" element={<Records />} />
             <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/backtest" element={<Backtest />} />
             <Route path="/tax" element={<Tax />} />

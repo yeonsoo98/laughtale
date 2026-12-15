@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from laughtale import __version__
-from laughtale.api.routers import analysis, auth, market
+from laughtale.api.routers import accounts, analysis, auth, market, portfolio, records
 from laughtale.core.config import get_settings
 from laughtale.core.logging import setup_logging
 from laughtale.db.base import init_db
@@ -23,7 +23,7 @@ def create_app() -> FastAPI:
                   docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True,
                        allow_methods=["*"], allow_headers=["*"])
-    for r in (auth.router, market.router, analysis.router):
+    for r in (auth.router, market.router, analysis.router, accounts.router, portfolio.router, records.router):
         app.include_router(r, prefix="/api")
 
     @app.get("/api/health")

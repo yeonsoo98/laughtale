@@ -26,3 +26,23 @@ def test_daily_bars(provider, symbol):
     bars = get_provider(provider).daily_bars(symbol, START, date.today())
     assert len(bars) >= 5, f"{provider}:{symbol} {len(bars)} bars"
     assert bars[-1].close > 0
+
+
+@pytest.mark.network
+@pytest.mark.parametrize("provider,q,expect", [
+    ("krx", "KODEX 200", "069500"), ("krx", "005930", "005930"),
+    ("yahoo", "apple", "AAPL"), ("upbit", "비트코인", "KRW-BTC"),
+])
+def test_search(provider, q, expect):
+    assert expect in [i.symbol for i in get_provider(provider).search(q)]
+
+
+@pytest.mark.network
+def test_fx_to_krw_history():
+    from laughtale.db.base import SessionLocal, init_db
+    from laughtale.modules.portfolio.valuation import fx_to_krw
+
+    init_db()
+    with SessionLocal() as db:
+        v = fx_to_krw(db, "USD", date(2026, 6, 1))
+    assert 900 < v < 2500

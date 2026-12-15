@@ -20,10 +20,16 @@
 1. 화면에서 종목 선택 → `GET /api/market/bars?provider=..&symbol=..`
 2. `data/prices.get_bars` 가 DB 캐시 확인 → 모자란 구간만 provider 호출 → 저장
 3. 스케줄러가 장 마감 후(국내 16시, 미국 다음날 7시) 관심 종목 미리 갱신
+4. 요약: 거래 원장 → `build_positions` (계좌, 종목별 수량, 원화 원가) → 최근 시세, 환율로 평가 → `onepage.build` 가 한 장 명세 → `PgPage` 가 렌더
 
 ## 주요 결정
 - 보유 현황은 저장하지 않고 거래 원장(transactions)에서 계산 → 단일 진실 원천. 증권사 동기화 결과는 원장과 대조용
 - 시세 캐시는 받은 구간을 통째로 교체 → 장중에 저장된 당일 봉도 장 마감 후 갱신
+- 시세 캐시 저장은 별도 세션에서 커밋 (호출 측의 미확정 변경, 예: CSV 미리보기를 같이 저장하지 않게). 잠겨 있으면 저장만 건너뜀
+- 원화 원가: 거래마다 거래일 환율(fx_rate)을 저장, 매도 시 원가를 수량 비례로 차감 → 환차익까지 포함한 원화 수익률. 현재 환율을 못 받으면 마지막 거래 환율로 평가
+- 자산 배분: ETF, 펀드는 담은 자산으로 분류 (`modules/portfolio/allocation.py` 키워드, 티커 규칙). TLT 는 채권, 금현물 ETF 는 금
+- CSV 가져오기: 1단계 모든 행 검증과 환율 확정 (DB 쓰기 없음) → 2단계 한 번에 넣고 원장 검증 → 전부 저장 또는 전부 취소
+- 요약 화면: 백엔드가 Poneglyph 명세(JSON)를 만들고 웹은 그리기만. 같은 명세를 기록(poneglyph_records)으로 저장해 날짜별 비교, 에이전트 분석에 사용
 - 인증: argon2 해시, JWT 를 httpOnly + SameSite=Lax 쿠키로. 같은 IP+아이디 5회 실패 시 5분 잠금. 공개 가입 기본 허용 (첫 가입자 관리자, IP당 1시간 5개), 본인만 쓰려면 LT_ALLOW_SIGNUP=false
 - DB: 운영 PostgreSQL, 개발 SQLite (같은 SQLAlchemy 모델). 스키마 안정 후 Alembic 마이그레이션 도입
 - 차트: TradingView lightweight-charts (Apache 2.0, 상업 이용 가능, 화면에 TradingView 로고 표기 조건)

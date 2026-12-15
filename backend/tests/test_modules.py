@@ -6,7 +6,7 @@ import pytest
 
 from laughtale.db.models import Transaction
 from laughtale.modules.backtest.engine import buy_and_hold, run_backtest, sma_cross
-from laughtale.modules.portfolio.service import build_positions, summarize
+from laughtale.modules.portfolio.service import build_positions
 from laughtale.modules.tax.engine import overseas_capital_gains_tax, pension_tax_credit
 from laughtale.modules.valuation.dcf import dcf
 
@@ -26,17 +26,35 @@ def test_sma_no_lookahead():
     assert -1 <= r.mdd <= 0 and r.trades > 0
 
 
-def test_portfolio_avg_cost():
-    txs = [
-        Transaction(id=1, asset_id=1, trade_date=date(2026, 1, 1), kind="buy", quantity=10, price=100),
-        Transaction(id=2, asset_id=1, trade_date=date(2026, 2, 1), kind="buy", quantity=10, price=200),
-        Transaction(id=3, asset_id=1, trade_date=date(2026, 3, 1), kind="sell", quantity=5, price=300),
-    ]
-    pos = build_positions(txs)[1]
+def test_portfolio_avg_cost_krw():
+    from laughtale.modules.portfolio.service import value_positions
+
+    T = lambda i, d, k, q, p, fx=1300.0, **kw: Transaction(
+        id=i, account_id=1, asset_id=1, trade_date=date(2026, d, 1), kind=k, quantity=q, price=p, fx_rate=fx, **kw)
+    txs = [T(1, 1, "buy", 10, 100), T(2, 2, "buy", 10, 200, fx=1400.0), T(3, 3, "sell", 5, 300, fx=1350.0)]
+    pos = build_positions(txs)[(1, 1)]
     assert pos.quantity == 15 and pos.avg_price == pytest.approx(150)
-    assert pos.realized_pnl == pytest.approx(750)
-    s = summarize({1: pos}, {1: 200})
-    assert s.total_value == 3000 and s.positions[0].return_pct == pytest.approx(33.333, rel=1e-3)
+    # 원화 원가: 10*100*1300 + 10*200*1400 = 4,100,000 → 5/20 매도 후 3,075,000
+    assert pos.cost_krw == pytest.approx(3_075_000)
+    assert pos.realized_krw == pytest.approx(5 * 300 * 1350 - 1_025_000)
+    h = value_positions({(1, 1): pos}, {1: 200}, {1: 1500})[0]
+    assert h.value_krw == pytest.approx(15 * 200 * 1500)
+    assert h.return_pct == pytest.approx((4_500_000 / 3_075_000 - 1) * 100)
+
+
+def test_oversell_rejected():
+    txs = [Transaction(id=1, account_id=1, asset_id=1, trade_date=date(2026, 1, 1), kind="buy", quantity=1, price=10),
+           Transaction(id=2, account_id=1, asset_id=1, trade_date=date(2026, 1, 2), kind="sell", quantity=2, price=10)]
+    with pytest.raises(ValueError):
+        build_positions(txs)
+
+
+def test_fx_fallback_uses_last_trade_fx():
+    from laughtale.modules.portfolio.service import value_positions
+
+    txs = [Transaction(id=1, account_id=1, asset_id=1, trade_date=date(2026, 1, 1), kind="buy", quantity=1, price=10, fx_rate=1400)]
+    h = value_positions(build_positions(txs), {1: 12}, {})[0]
+    assert h.value_krw == pytest.approx(12 * 1400)
 
 
 def test_pension_credit_caps():
@@ -80,3 +98,39 @@ def test_price_cache_refreshes_today(monkeypatch):
         fake.close = 105  # 장중 → 장마감 값 변경
         assert prices.get_bars(db, "fake", "X", d, d)[-1].close == 105
         assert len(prices.get_bars(db, "fake", "X", d, d)) == 1
+
+
+def test_allocation_looks_through_etf():
+    from laughtale.db.models import Asset
+    from laughtale.modules.portfolio.allocation import allocation_class, allocation_label
+
+    A = lambda sym, name, cls: Asset(provider="x", symbol=sym, name=name, asset_class=cls, currency="KRW")
+    assert allocation_class(A("TLT", "iShares 20+ Year Treasury Bond ETF", "etf")) == "bond"
+    assert allocation_class(A("411060", "ACE KRX금현물", "etf")) == "gold"
+    assert allocation_class(A("069500", "KODEX 200", "etf")) == "equity"
+    assert allocation_class(A("KRW-BTC", "비트코인", "crypto")) == "crypto"
+    assert allocation_label(A("TLT", "미 장기채", "etf")) == "채권 (ETF)"
+
+
+def test_price_cache_does_not_commit_caller_session(monkeypatch):
+    """시세 캐시 저장이 호출 측의 미확정 변경(CSV 미리보기 등)을 같이 커밋하면 안 됨."""
+    from laughtale.core.types import Bar
+    from laughtale.data import prices
+    from laughtale.db.base import SessionLocal, init_db
+    from laughtale.db.models import Account, User
+
+    class Fake:
+        def daily_bars(self, symbol, start, end):
+            return [Bar(date=start, open=1, high=1, low=1, close=1, volume=0)]
+
+    monkeypatch.setattr(prices, "get_provider", lambda name: Fake())
+    init_db()
+    with SessionLocal() as db:
+        u = User(username="cache_iso", password_hash="x")
+        db.add(u)
+        db.flush()
+        db.add(Account(user_id=u.id, name="미확정", broker="manual", account_type="general"))
+        assert prices.get_bars(db, "fake", "ZZZ", date(2026, 1, 2), date(2026, 1, 2))
+        db.rollback()
+    with SessionLocal() as db:
+        assert db.query(User).filter_by(username="cache_iso").first() is None

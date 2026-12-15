@@ -1,13 +1,22 @@
-"""시세 조회 진입점. DB 캐시(price_bars)를 먼저 보고 모자란 구간만 provider 에서 받는다."""
+"""시세 조회 진입점. DB 캐시(price_bars)를 먼저 보고 모자란 구간만 provider 에서 받는다.
 
+캐시 저장은 호출 측 세션과 분리된 별도 세션에서 커밋한다. 호출 측이 아직 확정하지 않은 변경
+(예: CSV 가져오기 미리보기 중의 거래)을 캐시 커밋이 함께 저장해 버리는 일을 막기 위함.
+"""
+
+import logging
 from datetime import date
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from laughtale.core.types import Bar
 from laughtale.data.registry import get_provider
+from laughtale.db.base import SessionLocal
 from laughtale.db.models import PriceBar
+
+log = logging.getLogger(__name__)
 
 
 def _cached(db: Session, provider: str, symbol: str, start: date, end: date) -> list[Bar]:
@@ -21,16 +30,31 @@ def _cached(db: Session, provider: str, symbol: str, start: date, end: date) -> 
             for r in rows]
 
 
-def _store(db: Session, provider: str, symbol: str, bars: list[Bar]) -> None:
-    """받은 구간을 통째로 교체 (장중에 저장된 당일 봉도 최신 값으로 갱신)."""
+def _store(provider: str, symbol: str, bars: list[Bar]) -> bool:
+    """받은 구간을 통째로 교체 (장중에 저장된 당일 봉도 최신 값으로 갱신). 별도 세션에서 커밋.
+
+    캐시는 보조 수단: 호출 측이 쓰기 중이라 잠겨 있으면 저장을 건너뛰고 False.
+    """
     if not bars:
-        return
-    db.execute(delete(PriceBar).where(
-        PriceBar.provider == provider, PriceBar.symbol == symbol,
-        PriceBar.date >= bars[0].date, PriceBar.date <= bars[-1].date,
-    ))
-    db.add_all(PriceBar(provider=provider, symbol=symbol, **b.model_dump()) for b in bars)
-    db.commit()
+        return True
+    with SessionLocal() as own:
+        try:
+            if own.bind.dialect.name == "sqlite":
+                own.execute(text("PRAGMA busy_timeout=300"))
+            own.execute(delete(PriceBar).where(
+                PriceBar.provider == provider, PriceBar.symbol == symbol,
+                PriceBar.date >= bars[0].date, PriceBar.date <= bars[-1].date,
+            ))
+            own.add_all(PriceBar(provider=provider, symbol=symbol, **b.model_dump()) for b in bars)
+            own.commit()
+            return True
+        except OperationalError as e:
+            own.rollback()
+            log.info("시세 캐시 저장 건너뜀 %s %s: %s", provider, symbol, e.orig)
+            return False
+        finally:
+            if own.bind.dialect.name == "sqlite":
+                own.execute(text("PRAGMA busy_timeout=5000"))
 
 
 def get_bars(db: Session, provider: str, symbol: str, start: date, end: date | None = None) -> list[Bar]:
@@ -41,10 +65,16 @@ def get_bars(db: Session, provider: str, symbol: str, start: date, end: date | N
     ).one()
     p = get_provider(provider)
     if lo is None or lo > start:
-        _store(db, provider, symbol, p.daily_bars(symbol, start, end))
+        fetched = p.daily_bars(symbol, start, end)
     elif hi < end:
         # 마지막 캐시일부터 다시 받음 (그날이 장중 미완성 봉이었을 수 있음)
-        _store(db, provider, symbol, p.daily_bars(symbol, hi, end))
+        fetched = p.daily_bars(symbol, hi, end)
     elif hi == end:
-        _store(db, provider, symbol, p.daily_bars(symbol, end, end))
-    return _cached(db, provider, symbol, start, end)
+        fetched = p.daily_bars(symbol, end, end)
+    else:
+        fetched = []
+    _store(provider, symbol, fetched)
+    # 캐시 저장 성공 여부와 무관하게 같은 결과: 캐시 + 방금 받은 봉 (받은 쪽 우선)
+    merged = {b.date: b for b in _cached(db, provider, symbol, start, end)}
+    merged.update({b.date: b for b in fetched if start <= b.date <= end})
+    return [merged[d] for d in sorted(merged)]

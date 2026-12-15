@@ -21,6 +21,7 @@ dependencies = [
     "yfinance>=0.2.50",
     "finance-datareader>=0.9.110",
     "typer>=0.15",
+    "python-multipart>=0.0.34",
 ]
 
 [project.optional-dependencies]

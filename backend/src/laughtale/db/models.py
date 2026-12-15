@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from sqlalchemy import Date, Float, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, Date, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from laughtale.core.types import AccountType, AssetClass, Market
@@ -18,7 +18,8 @@ class User(TimestampMixin, Base):
     is_admin: Mapped[bool] = mapped_column(default=False)
     is_active: Mapped[bool] = mapped_column(default=True)
 
-    accounts: Mapped[list["Account"]] = relationship(back_populates="user")
+    accounts: Mapped[list["Account"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True)
 
 
 class Account(TimestampMixin, Base):
@@ -34,7 +35,8 @@ class Account(TimestampMixin, Base):
     base_currency: Mapped[str] = mapped_column(String(3), default="KRW")
 
     user: Mapped[User] = relationship(back_populates="accounts")
-    transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")
+    transactions: Mapped[list["Transaction"]] = relationship(
+        back_populates="account", cascade="all, delete-orphan", passive_deletes=True)
 
 
 class Asset(Base):
@@ -61,18 +63,20 @@ class Transaction(TimestampMixin, Base):
     account_id: Mapped[int] = mapped_column(
         ForeignKey("accounts.id", ondelete="CASCADE"), index=True
     )
-    asset_id: Mapped[int | None] = mapped_column(ForeignKey("assets.id"))  # 현금 입출금은 None
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"))
     trade_date: Mapped[date] = mapped_column(Date)
-    kind: Mapped[str] = mapped_column(String(20))  # buy, sell, dividend, deposit, withdraw, fee
+    # buy, sell, dividend, price(수동 평가가 갱신, 시세 없는 자산용)
+    kind: Mapped[str] = mapped_column(String(20))
     quantity: Mapped[float] = mapped_column(Float, default=0.0)
-    price: Mapped[float] = mapped_column(Float, default=0.0)  # 자산 통화 기준
-    amount: Mapped[float] = mapped_column(Float, default=0.0)  # 계좌 통화 기준 총액
+    price: Mapped[float] = mapped_column(Float, default=0.0)  # 자산 통화 기준 단가
+    amount: Mapped[float] = mapped_column(Float, default=0.0)  # 배당 등 총액 (자산 통화)
+    fx_rate: Mapped[float] = mapped_column(Float, default=1.0)  # 거래일 환율 (원 / 자산 통화 1단위)
     fee: Mapped[float] = mapped_column(Float, default=0.0)
     tax: Mapped[float] = mapped_column(Float, default=0.0)
     memo: Mapped[str] = mapped_column(String(300), default="")
 
     account: Mapped[Account] = relationship(back_populates="transactions")
-    asset: Mapped[Asset | None] = relationship()
+    asset: Mapped[Asset] = relationship()
 
 
 class PriceBar(Base):
@@ -90,3 +94,35 @@ class PriceBar(Base):
     low: Mapped[float] = mapped_column(Float)
     close: Mapped[float] = mapped_column(Float)
     volume: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class JournalEntry(TimestampMixin, Base):
+    """기록: 투자 판단 일지. 왜 했는지, 언제 다시 볼지를 구조화해 남긴다 (에이전트가 읽고 씀)."""
+
+    __tablename__ = "journal_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    entry_date: Mapped[date] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(String(20))  # decision, review, note
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, default="")
+    asset_id: Mapped[int | None] = mapped_column(ForeignKey("assets.id"))
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    review_date: Mapped[date | None] = mapped_column(Date)  # 다시 볼 날
+    author: Mapped[str] = mapped_column(String(20), default="user")  # user, agent
+
+    asset: Mapped[Asset | None] = relationship()
+
+
+class PoneglyphRecord(TimestampMixin, Base):
+    """Poneglyph 한 장 명세 저장 (요약도 기록으로 남김). 화면은 명세로 언제든 다시 그림."""
+
+    __tablename__ = "poneglyph_records"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(40))  # portfolio, backtest, external ...
+    title: Mapped[str] = mapped_column(String(200))
+    asof: Mapped[date] = mapped_column(Date)
+    spec: Mapped[dict] = mapped_column(JSON)

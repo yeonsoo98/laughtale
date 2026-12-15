@@ -1,0 +1,348 @@
+"""계좌, 종목, 거래 원장. 모든 조회와 변경은 로그인 사용자의 계좌로 제한."""
+
+import csv
+import io
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from laughtale.auth.deps import CurrentUser, SessionDep
+from laughtale.core.types import AccountType, AssetClass, Instrument, Market
+from laughtale.data.base import DataProviderError
+from laughtale.data.registry import get_provider
+from laughtale.db.models import Account, Asset, Transaction, User
+from laughtale.modules.portfolio.service import build_positions
+from laughtale.modules.portfolio.valuation import MANUAL, fx_to_krw
+
+router = APIRouter(tags=["accounts"])
+Kind = Literal["buy", "sell", "dividend", "price"]
+
+
+# ---------- 종목 ----------
+class AssetIn(BaseModel):
+    provider: str  # yahoo, krx, upbit, manual
+    symbol: str = Field(min_length=1, max_length=40)
+    name: str = Field(default="", max_length=200)
+    asset_class: AssetClass
+    market: Market | None = None
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+
+
+class AssetOut(BaseModel):
+    id: int
+    provider: str
+    symbol: str
+    name: str
+    asset_class: str
+    market: str
+    currency: str
+
+
+def _asset_out(a: Asset) -> AssetOut:
+    return AssetOut(id=a.id, provider=a.provider, symbol=a.symbol, name=a.name,
+                    asset_class=a.asset_class, market=a.market, currency=a.currency)
+
+
+def get_or_create_asset(db: Session, body: AssetIn) -> Asset:
+    a = db.scalar(select(Asset).where(Asset.provider == body.provider, Asset.symbol == body.symbol))
+    if a:
+        if body.name and (not a.name or a.name == a.symbol):
+            a.name = body.name
+        return a
+    if body.provider == MANUAL:
+        market, currency = Market.OTC, (body.currency or "KRW").upper()
+    else:
+        try:
+            p = get_provider(body.provider)
+        except KeyError as e:
+            raise HTTPException(400, str(e)) from e
+        market = body.market or {"krx": Market.KRX, "upbit": Market.UPBIT}.get(body.provider, Market.US)
+        currency = body.currency
+        if not currency:
+            currency = p.currency(body.symbol) if hasattr(p, "currency") else "KRW"
+        currency = currency.upper()
+    a = Asset(provider=body.provider, symbol=body.symbol, name=body.name or body.symbol,
+              asset_class=body.asset_class, market=market, currency=currency)
+    db.add(a)
+    db.flush()
+    return a
+
+
+@router.get("/assets/search", response_model=list[Instrument])
+def search_assets(_: CurrentUser, q: str, provider: str | None = None):
+    """provider 를 비우면 krx, yahoo, upbit 모두에서 찾음. 하나가 실패해도 나머지는 반환."""
+    names = [provider] if provider else ["krx", "upbit", "yahoo"]
+    out: list[Instrument] = []
+    for n in names:
+        try:
+            out += get_provider(n).search(q)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from e
+        except DataProviderError:
+            continue
+    return out[:30]
+
+
+@router.post("/assets", response_model=AssetOut)
+def register_asset(body: AssetIn, _: CurrentUser, db: SessionDep):
+    a = get_or_create_asset(db, body)
+    db.commit()
+    return _asset_out(a)
+
+
+# ---------- 계좌 ----------
+class AccountIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    broker: str = Field(default="manual", max_length=50)
+    account_type: AccountType
+    base_currency: str = "KRW"
+
+
+class AccountOut(AccountIn):
+    id: int
+
+
+def _own_account(db: Session, user: User, account_id: int) -> Account:
+    a = db.get(Account, account_id)
+    if not a or a.user_id != user.id:
+        raise HTTPException(404, "계좌 없음")
+    return a
+
+
+@router.get("/accounts", response_model=list[AccountOut])
+def list_accounts(user: CurrentUser, db: SessionDep):
+    rows = db.scalars(select(Account).where(Account.user_id == user.id).order_by(Account.id))
+    return [AccountOut(id=a.id, name=a.name, broker=a.broker, account_type=a.account_type,
+                       base_currency=a.base_currency) for a in rows]
+
+
+@router.post("/accounts", response_model=AccountOut, status_code=201)
+def create_account(body: AccountIn, user: CurrentUser, db: SessionDep):
+    if db.scalar(select(Account).where(Account.user_id == user.id, Account.name == body.name)):
+        raise HTTPException(409, "같은 이름의 계좌 있음")
+    a = Account(user_id=user.id, **body.model_dump())
+    db.add(a)
+    db.commit()
+    return AccountOut(id=a.id, **body.model_dump())
+
+
+@router.patch("/accounts/{account_id}", response_model=AccountOut)
+def update_account(account_id: int, body: AccountIn, user: CurrentUser, db: SessionDep):
+    a = _own_account(db, user, account_id)
+    for k, v in body.model_dump().items():
+        setattr(a, k, v)
+    db.commit()
+    return AccountOut(id=a.id, **body.model_dump())
+
+
+@router.delete("/accounts/{account_id}", status_code=204)
+def delete_account(account_id: int, user: CurrentUser, db: SessionDep):
+    a = _own_account(db, user, account_id)
+    for t in db.scalars(select(Transaction).where(Transaction.account_id == a.id)):
+        db.delete(t)
+    db.delete(a)
+    db.commit()
+
+
+# ---------- 거래 ----------
+class TxIn(BaseModel):
+    account_id: int
+    asset_id: int
+    trade_date: date
+    kind: Kind
+    quantity: float = Field(default=0.0, ge=0)
+    price: float = Field(default=0.0, ge=0)
+    amount: float = Field(default=0.0, ge=0)
+    fee: float = Field(default=0.0, ge=0)
+    tax: float = Field(default=0.0, ge=0)
+    fx_rate: float | None = Field(default=None, gt=0)  # 비우면 거래일 환율 자동
+    memo: str = Field(default="", max_length=300)
+
+
+class TxOut(BaseModel):
+    id: int
+    account_id: int
+    account: str
+    asset: AssetOut
+    trade_date: date
+    kind: str
+    quantity: float
+    price: float
+    amount: float
+    fee: float
+    tax: float
+    fx_rate: float
+    memo: str
+
+
+def _tx_out(t: Transaction) -> TxOut:
+    return TxOut(id=t.id, account_id=t.account_id, account=t.account.name, asset=_asset_out(t.asset),
+                 trade_date=t.trade_date, kind=t.kind, quantity=t.quantity, price=t.price, amount=t.amount,
+                 fee=t.fee, tax=t.tax, fx_rate=t.fx_rate, memo=t.memo)
+
+
+def _validate_tx(body: TxIn) -> None:
+    if body.kind in ("buy", "sell") and (body.quantity <= 0 or body.price <= 0):
+        raise HTTPException(422, "매수, 매도는 수량과 단가 필요")
+    if body.kind == "dividend" and body.amount <= 0:
+        raise HTTPException(422, "배당은 금액 필요")
+    if body.kind == "price" and body.price <= 0:
+        raise HTTPException(422, "평가가 갱신은 단가 필요")
+
+
+def _check_ledger(db: Session, account_id: int) -> None:
+    txs = list(db.scalars(select(Transaction).where(Transaction.account_id == account_id)))
+    try:
+        build_positions(txs)
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(422, str(e)) from e
+
+
+def _add_tx(db: Session, user: User, body: TxIn) -> Transaction:
+    _validate_tx(body)
+    _own_account(db, user, body.account_id)
+    asset = db.get(Asset, body.asset_id)
+    if not asset:
+        raise HTTPException(404, "종목 없음")
+    fx = body.fx_rate
+    if fx is None:
+        fx = fx_to_krw(db, asset.currency, body.trade_date)
+        if fx is None:
+            raise HTTPException(502, f"{body.trade_date} {asset.currency} 환율 조회 실패, fx_rate 직접 입력 필요")
+    t = Transaction(**body.model_dump(exclude={"fx_rate"}), fx_rate=fx)
+    db.add(t)
+    db.flush()
+    return t
+
+
+@router.get("/transactions", response_model=list[TxOut])
+def list_transactions(user: CurrentUser, db: SessionDep, account_id: int | None = None):
+    q = select(Transaction).join(Account).where(Account.user_id == user.id)
+    if account_id:
+        q = q.where(Transaction.account_id == account_id)
+    return [_tx_out(t) for t in db.scalars(q.order_by(Transaction.trade_date.desc(), Transaction.id.desc()))]
+
+
+@router.post("/transactions", response_model=TxOut, status_code=201)
+def create_transaction(body: TxIn, user: CurrentUser, db: SessionDep):
+    t = _add_tx(db, user, body)
+    _check_ledger(db, body.account_id)
+    db.commit()
+    return _tx_out(t)
+
+
+@router.delete("/transactions/{tx_id}", status_code=204)
+def delete_transaction(tx_id: int, user: CurrentUser, db: SessionDep):
+    t = db.get(Transaction, tx_id)
+    if not t or t.account.user_id != user.id:
+        raise HTTPException(404, "거래 없음")
+    account_id = t.account_id
+    db.delete(t)
+    db.flush()
+    _check_ledger(db, account_id)  # 매수를 지워 매도가 보유보다 많아지면 거부
+    db.commit()
+
+
+# ---------- CSV 가져오기 ----------
+CSV_COLUMNS = ["date", "account", "kind", "provider", "symbol", "name", "asset_class", "currency",
+               "quantity", "price", "amount", "fee", "tax", "fx_rate", "memo"]
+CSV_TEMPLATE = (
+    ",".join(CSV_COLUMNS) + "\n"
+    "2026-01-05,토스 일반,buy,yahoo,SPY,S&P500 ETF,etf,USD,3,590.5,,0.5,,1450,\n"
+    "2026-01-06,ISA,buy,krx,069500,KODEX 200,etf,KRW,10,56000,,,,,\n"
+    "2026-02-01,업비트,buy,upbit,KRW-BTC,비트코인,crypto,KRW,0.01,140000000,,,,,\n"
+    "2026-03-02,토스 일반,dividend,yahoo,SPY,,etf,USD,,,1.8,,0.27,1460,분기 배당\n"
+)
+
+
+@router.get("/transactions/csv-template")
+def csv_template(_: CurrentUser):
+    return {"columns": CSV_COLUMNS, "template": CSV_TEMPLATE}
+
+
+@router.post("/transactions/import")
+async def import_csv(file: UploadFile, user: CurrentUser, db: SessionDep, dry_run: bool = True):
+    """한 행이라도 틀리면 아무것도 저장하지 않음. dry_run=true 로 먼저 확인.
+
+    1단계: 모든 행을 읽고 통화, 환율을 미리 확정 (DB 에 쓰지 않음, 외부 조회만)
+    2단계: 문제가 없으면 종목, 거래를 넣고 원장 검증 후 한 번에 커밋
+    """
+    raw = await file.read()
+    if len(raw) > 2_000_000:
+        raise HTTPException(413, "파일이 너무 큼 (2MB 이하)")
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig", errors="replace")))
+    missing = {"date", "account", "kind", "provider", "symbol"} - set(reader.fieldnames or [])
+    if missing:
+        raise HTTPException(422, f"필수 열 없음: {', '.join(sorted(missing))}")
+    accounts = {a.name: a for a in db.scalars(select(Account).where(Account.user_id == user.id))}
+    f = lambda v: float(v) if v not in (None, "") else 0.0
+    errors: list[dict] = []
+    parsed: list[tuple[int, AssetIn, TxIn]] = []
+    fx_cache: dict[tuple[str, date], float | None] = {}
+
+    # 1단계
+    for n, row in enumerate(reader, start=2):
+        try:
+            acc = accounts.get((row.get("account") or "").strip())
+            if not acc:
+                raise ValueError(f"계좌 '{row.get('account')}' 없음 (먼저 계좌 만들기)")
+            ain = AssetIn(
+                provider=row["provider"].strip(), symbol=row["symbol"].strip(), name=(row.get("name") or "").strip(),
+                asset_class=(row.get("asset_class") or "other").strip(),
+                currency=(row.get("currency") or "").strip().upper() or None,
+            )
+            existing = db.scalar(select(Asset).where(Asset.provider == ain.provider, Asset.symbol == ain.symbol))
+            currency = existing.currency if existing else _resolve_currency(ain)
+            ain.currency = currency
+            tin = TxIn(
+                account_id=acc.id, asset_id=0, trade_date=date.fromisoformat(row["date"].strip()),
+                kind=row["kind"].strip(), quantity=f(row.get("quantity")), price=f(row.get("price")),
+                amount=f(row.get("amount")), fee=f(row.get("fee")), tax=f(row.get("tax")),
+                fx_rate=f(row.get("fx_rate")) or None, memo=(row.get("memo") or "")[:300],
+            )
+            _validate_tx(tin)
+            if tin.fx_rate is None:
+                key = (currency, tin.trade_date)
+                if key not in fx_cache:
+                    fx_cache[key] = fx_to_krw(db, currency, tin.trade_date)
+                if fx_cache[key] is None:
+                    raise ValueError(f"{tin.trade_date} {currency} 환율 조회 실패, fx_rate 열에 직접 입력 필요")
+                tin.fx_rate = fx_cache[key]
+            parsed.append((n, ain, tin))
+        except HTTPException as e:
+            errors.append({"line": n, "error": e.detail})
+        except Exception as e:  # noqa: BLE001  행 단위 오류를 모아 보고
+            errors.append({"line": n, "error": str(e)[:200]})
+    if errors:
+        return {"rows": len(parsed), "errors": errors, "saved": False}
+
+    # 2단계 (외부 조회 없음)
+    try:
+        for _, ain, tin in parsed:
+            tin.asset_id = get_or_create_asset(db, ain).id
+            db.add(Transaction(**tin.model_dump()))
+        db.flush()
+        for acc_id in {t.account_id for _, _, t in parsed}:
+            _check_ledger(db, acc_id)
+    except HTTPException as e:
+        db.rollback()
+        return {"rows": len(parsed), "errors": [{"line": 0, "error": e.detail}], "saved": False}
+    if dry_run:
+        db.rollback()
+        return {"rows": len(parsed), "errors": [], "saved": False}
+    db.commit()
+    return {"rows": len(parsed), "errors": [], "saved": True}
+
+
+def _resolve_currency(ain: AssetIn) -> str:
+    if ain.currency:
+        return ain.currency
+    if ain.provider in (MANUAL, "krx", "upbit"):
+        return "KRW"
+    p = get_provider(ain.provider)
+    return p.currency(ain.symbol).upper() if hasattr(p, "currency") else "USD"
