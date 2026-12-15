@@ -29,6 +29,11 @@
 - 원화 원가: 거래마다 거래일 환율(fx_rate)을 저장, 매도 시 원가를 수량 비례로 차감 → 환차익까지 포함한 원화 수익률. 현재 환율을 못 받으면 마지막 거래 환율로 평가
 - 자산 배분: ETF, 펀드는 담은 자산으로 분류 (`modules/portfolio/allocation.py` 키워드, 티커 규칙). TLT 는 채권, 금현물 ETF 는 금
 - CSV 가져오기: 1단계 모든 행 검증과 환율 확정 (DB 쓰기 없음) → 2단계 한 번에 넣고 원장 검증 → 전부 저장 또는 전부 취소
+- 절세: 세율, 한도는 `modules/tax/rules/<연도>.yaml` 에만 (항목별 verified: official, secondary, false 와 출처). 연도 파일이 없으면 직전 연도 파일로 계산하고 화면에 표시
+  - 과세 구분(`modules/tax/classify.py`): 일반 계좌 기준 과세 방식. 국내 상장 ETF 는 국내주식형만 매매차익 비과세 (이름 키워드 판단)
+  - 해외주식 양도차익은 사람 단위 선입선출 (평가 화면의 이동평균 원가와 다를 수 있음)
+  - 절세 계좌 납입액은 원장에 입금 기록이 없어 계좌 정보(meta.contributions)에 연도별로 직접 입력
+- 마이그레이션 안전: SQLite 는 열 추가 시 표를 재생성하는데 외래키가 켜져 있으면 자식 행이 CASCADE 로 지워짐 → 마이그레이션 동안 외래키를 끄고 끝나면 무결성 검사 (`db/base.migration_guard`, 테스트 `test_migrations.py`)
 - 요약 화면: 백엔드가 Poneglyph 명세(JSON)를 만들고 웹은 그리기만. 같은 명세를 기록(poneglyph_records)으로 저장해 날짜별 비교, 에이전트 분석에 사용
 - 인증: argon2 해시, JWT 를 httpOnly + SameSite=Lax 쿠키로. 같은 IP+아이디 5회 실패 시 5분 잠금. 공개 가입 기본 허용 (첫 가입자 관리자, IP당 1시간 5개), 본인만 쓰려면 LT_ALLOW_SIGNUP=false
 - DB: 운영 PostgreSQL, 개발 SQLite (같은 SQLAlchemy 모델). 스키마는 Alembic (`db/migrations/versions`), 서버 시작 시 자동 upgrade. 예전 create_all DB 는 기준선(0001)으로 표시 후 올림

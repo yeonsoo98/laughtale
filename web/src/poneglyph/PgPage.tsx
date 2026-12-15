@@ -67,7 +67,8 @@ function PgTable({ t }: { t: Table }) {
         </td>
       );
     }
-    return <td key={c.key} className={cls}>{fmt(v, c.format)}</td>;
+    const wrap = c.format === "text" && t.columns[0].key !== c.key ? " wrap" : "";
+    return <td key={c.key} className={cls + wrap}>{fmt(v, c.format)}</td>;
   };
   return (
     <section className="pg-block">
@@ -98,7 +99,9 @@ function PgChart({ c }: { c: Chart }) {
 }
 
 function HBar({ c }: { c: Chart }) {
-  const max = Math.max(1e-9, ...c.data.map((d) => Math.abs(d.value)));
+  // 비율(pct)은 100% 기준으로 그림 (가장 큰 값이 꽉 차 보이는 착시 방지), 100%를 넘으면 그 값 기준
+  const peak = Math.max(1e-9, ...c.data.map((d) => Math.abs(d.value)));
+  const max = c.format === "pct" ? Math.max(100, peak) : peak;
   return (
     <table className="pg-hbar">
       <tbody>

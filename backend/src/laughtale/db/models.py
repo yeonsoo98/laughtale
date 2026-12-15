@@ -33,6 +33,9 @@ class Account(TimestampMixin, Base):
     broker: Mapped[str] = mapped_column(String(50))  # toss, kis, upbit, manual ...
     account_type: Mapped[AccountType] = mapped_column(String(30))
     base_currency: Mapped[str] = mapped_column(String(3), default="KRW")
+    opened_on: Mapped[date | None] = mapped_column(Date)  # ISA 만기, 연금 가입기간 계산
+    # 확장 정보: {"isa_variant": "general|low_income", "contributions": {"2026": 6000000}}
+    meta: Mapped[dict] = mapped_column(JSON, default=dict)
 
     user: Mapped[User] = relationship(back_populates="accounts")
     transactions: Mapped[list["Transaction"]] = relationship(
@@ -65,7 +68,7 @@ class Transaction(TimestampMixin, Base):
     )
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"))
     trade_date: Mapped[date] = mapped_column(Date)
-    # buy, sell, dividend, price(수동 평가가 갱신, 시세 없는 자산용)
+    # buy, sell, dividend, interest(이자, 분배금 외 이자성), price(수동 평가가 갱신, 시세 없는 자산용)
     kind: Mapped[str] = mapped_column(String(20))
     quantity: Mapped[float] = mapped_column(Float, default=0.0)
     price: Mapped[float] = mapped_column(Float, default=0.0)  # 자산 통화 기준 단가
@@ -140,3 +143,15 @@ class WatchItem(TimestampMixin, Base):
     memo: Mapped[str] = mapped_column(String(200), default="")
 
     asset: Mapped[Asset] = relationship()
+
+
+class TaxProfile(TimestampMixin, Base):
+    """절세 계산용 개인 정보 (사용자당 1개). 연도별로 달라지는 값은 years 에."""
+
+    __tablename__ = "tax_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    birth_year: Mapped[int | None] = mapped_column()
+    # {"2026": {"gross_salary": 60000000, "comprehensive_income": null, "salary_only": true}}
+    years: Mapped[dict] = mapped_column(JSON, default=dict)

@@ -58,7 +58,7 @@ def test_fx_fallback_uses_last_trade_fx():
 
 
 def test_pension_credit_caps():
-    r = pension_tax_credit(pension_savings=8_000_000, irp=5_000_000, gross_salary=50_000_000)
+    r = pension_tax_credit(pension_savings=8_000_000, irp=5_000_000, gross_salary=50_000_000, year=2026)
     assert r.eligible_pension_savings == 6_000_000 and r.eligible_total == 9_000_000
     assert r.credit == round(9_000_000 * 0.165)
 

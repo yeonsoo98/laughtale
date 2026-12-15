@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, create_engine, event
@@ -60,9 +61,30 @@ def init_db() -> None:
 
     cfg = Config()
     cfg.set_main_option("script_location", str(files("laughtale.db") / "migrations"))
-    with engine.begin() as conn:
+    with engine.connect() as conn, migration_guard(conn):
         cfg.attributes["connection"] = conn
         tables = set(inspect(conn).get_table_names())
         if "users" in tables and "alembic_version" not in tables:
             command.stamp(cfg, BASELINE)
         command.upgrade(cfg, "head")
+        conn.commit()
+
+
+@contextmanager
+def migration_guard(conn):
+    """SQLite 는 열 추가 등에서 표를 새로 만들어 옮기는데(복사, 옛 표 삭제, 이름 변경),
+    외래키가 켜져 있으면 옛 표 삭제가 ON DELETE CASCADE 로 자식 행(거래 등)을 지워 버림.
+    SQLite 권장 절차대로 마이그레이션 동안 외래키를 끄고, 끝나면 무결성 검사 후 다시 켬.
+    """
+    sqlite = conn.dialect.name == "sqlite"
+    if sqlite:
+        conn.exec_driver_sql("PRAGMA foreign_keys=OFF")  # 트랜잭션 밖에서만 효과
+    try:
+        yield
+        if sqlite:
+            bad = conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+            if bad:
+                raise RuntimeError(f"마이그레이션 후 외래키 불일치: {bad[:5]}")
+    finally:
+        if sqlite:
+            conn.exec_driver_sql("PRAGMA foreign_keys=ON")

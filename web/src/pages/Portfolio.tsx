@@ -10,7 +10,7 @@ export const ACCOUNT_TYPES: [string, string][] = [
   ["general", "일반"], ["isa", "ISA"], ["irp", "IRP"], ["pension_savings", "연금저축"], ["crypto", "코인 거래소"], ["other", "기타"],
 ];
 const BROKERS: [string, string][] = [["toss", "토스증권"], ["kis", "한국투자"], ["kiwoom", "키움"], ["upbit", "업비트"], ["bank", "은행"], ["manual", "기타"]];
-const KINDS: [string, string][] = [["buy", "매수"], ["sell", "매도"], ["dividend", "배당"], ["price", "평가가 갱신"]];
+const KINDS: [string, string][] = [["buy", "매수"], ["sell", "매도"], ["dividend", "배당"], ["interest", "이자"], ["price", "평가가 갱신"]];
 const CLASSES: [string, string][] = [
   ["equity", "주식"], ["etf", "ETF"], ["crypto", "코인"], ["bond", "채권"], ["gold", "금"], ["commodity", "원자재"],
   ["cash", "현금, 예금"], ["fund", "펀드"], ["other", "기타"],
@@ -174,6 +174,7 @@ function AddTx({ accounts, onAdded, editing, onCancel }: { accounts: Account[]; 
   const [error, setError] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const foreign = asset && asset.currency !== "KRW";
+  const income = f.kind === "dividend" || f.kind === "interest";
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!asset) return;
@@ -200,9 +201,9 @@ function AddTx({ accounts, onAdded, editing, onCancel }: { accounts: Account[]; 
               <tr><th>계좌</th><td><select value={f.account_id} onChange={set("account_id")}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></td>
                   <th>날짜</th><td><input type="date" value={f.trade_date} onChange={set("trade_date")} /></td></tr>
               <tr><th>종류</th><td><select value={f.kind} onChange={set("kind")}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
-                  <th>수량</th><td><input type="number" step="any" value={f.quantity} onChange={set("quantity")} disabled={f.kind === "dividend" || f.kind === "price"} /></td></tr>
-              <tr><th>단가 ({asset.currency})</th><td><input type="number" step="any" value={f.price} onChange={set("price")} disabled={f.kind === "dividend"} /></td>
-                  <th>배당 총액 ({asset.currency})</th><td><input type="number" step="any" value={f.amount} onChange={set("amount")} disabled={f.kind !== "dividend"} /></td></tr>
+                  <th>수량</th><td><input type="number" step="any" value={f.quantity} onChange={set("quantity")} disabled={income || f.kind === "price"} /></td></tr>
+              <tr><th>단가 ({asset.currency})</th><td><input type="number" step="any" value={f.price} onChange={set("price")} disabled={income} /></td>
+                  <th>배당, 이자 총액 ({asset.currency})</th><td><input type="number" step="any" value={f.amount} onChange={set("amount")} disabled={!income} /></td></tr>
               <tr><th>수수료</th><td><input type="number" step="any" value={f.fee} onChange={set("fee")} /></td>
                   <th>세금</th><td><input type="number" step="any" value={f.tax} onChange={set("tax")} /></td></tr>
               {foreign && <tr><th>환율 (원)</th><td colSpan={3}><input type="number" step="any" placeholder={editing ? "비우면 날짜, 종목이 같을 때 기존 환율 유지" : "비우면 거래일 환율 자동"} value={f.fx_rate} onChange={set("fx_rate")} /></td></tr>}
@@ -282,7 +283,7 @@ function TxTable({ txs, onChange, onError, onEdit }: { txs: Tx[]; onChange: () =
               <td className={t.kind === "buy" ? "up" : t.kind === "sell" ? "down" : ""}>{label(KINDS, t.kind)}</td>
               <td className="num">{t.quantity ? num(t.quantity) : ""}</td>
               <td className="num">{t.price ? `${num(t.price)} ${t.asset.currency}` : ""}</td>
-              <td className="num">{t.kind === "dividend" ? `${num(t.amount)} ${t.asset.currency}` : t.quantity ? num(t.quantity * t.price) : ""}</td>
+              <td className="num">{t.kind === "dividend" || t.kind === "interest" ? `${num(t.amount)} ${t.asset.currency}` : t.quantity ? num(t.quantity * t.price) : ""}</td>
               <td className="num muted">{t.asset.currency === "KRW" ? "" : num(t.fx_rate)}</td>
               <td className="muted wrap">{t.memo}</td>
               <td className="nowrap"><button className="link" onClick={() => onEdit(t)}>수정</button> <button className="link danger" onClick={() => remove(t)}>삭제</button></td>

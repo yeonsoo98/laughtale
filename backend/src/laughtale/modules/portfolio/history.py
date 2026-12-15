@@ -33,7 +33,7 @@ def _series(points: dict[date, float], idx: pd.DatetimeIndex) -> pd.Series:
 def portfolio_history(txs: list[Transaction], currency_of: dict[int, str],
                       closes: dict[int, dict[date, float]], fx: dict[str, dict[date, float]],
                       end: date | None = None) -> History | None:
-    trades = [t for t in txs if t.kind in ("buy", "sell", "dividend", "price")]
+    trades = [t for t in txs if t.kind in ("buy", "sell", "dividend", "interest", "price")]
     if not trades:
         return None
     end = end or date.today()
@@ -57,7 +57,7 @@ def portfolio_history(txs: list[Transaction], currency_of: dict[int, str],
             elif t.kind == "sell":
                 qty_delta[t.trade_date] -= t.quantity
                 flow[pd.Timestamp(t.trade_date)] -= (t.quantity * t.price - (t.fee or 0) - (t.tax or 0)) * fxr
-            elif t.kind == "dividend":
+            elif t.kind in ("dividend", "interest"):
                 flow[pd.Timestamp(t.trade_date)] -= ((t.amount or 0) - (t.tax or 0)) * fxr
             if t.kind in ("buy", "sell", "price") and t.price > 0:
                 trade_px[t.trade_date] = t.price

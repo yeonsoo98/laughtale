@@ -19,7 +19,7 @@ class Position:
     cost: float = 0.0  # 자산 통화 기준 취득원가 (이동평균법)
     cost_krw: float = 0.0  # 거래일 환율로 환산한 원화 취득원가
     realized_krw: float = 0.0  # 실현손익 (원화)
-    dividends_krw: float = 0.0  # 세후 배당 (원화)
+    dividends_krw: float = 0.0  # 세후 배당, 이자 (원화)
     manual_price: float | None = None  # 시세 없는 자산의 마지막 평가가
     last_fx: float = 1.0  # 마지막 거래 환율 (현재 환율을 못 받을 때 대신 사용)
 
@@ -53,7 +53,7 @@ def build_positions(txs: list[Transaction]) -> dict[tuple[int, int], Position]:
             p.cost_krw -= sold_cost_krw
             p.quantity -= t.quantity
             p.manual_price = t.price
-        elif t.kind == "dividend":
+        elif t.kind in ("dividend", "interest"):
             p.dividends_krw += ((t.amount or 0.0) - tax) * fx
         elif t.kind == "price":
             p.manual_price = t.price

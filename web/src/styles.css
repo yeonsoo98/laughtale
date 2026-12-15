@@ -96,3 +96,4 @@ table.pg-hbar td.num { width: 60px; text-align: right; font-variant-numeric: tab
 .nowrap { white-space: nowrap; }
 table.stats.wide th, table.stats.wide td { white-space: nowrap; }
 table.stats.wide td.wrap { white-space: normal; min-width: 140px; }
+.rules-values { font-size: 12px; line-height: 1.6; min-width: 280px; }

@@ -6,7 +6,7 @@ from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,7 @@ from laughtale.modules.portfolio.service import build_positions
 from laughtale.modules.portfolio.valuation import MANUAL, fx_to_krw
 
 router = APIRouter(tags=["accounts"])
-Kind = Literal["buy", "sell", "dividend", "price"]
+Kind = Literal["buy", "sell", "dividend", "interest", "price"]
 
 
 # ---------- 종목 ----------
@@ -95,15 +95,49 @@ def register_asset(body: AssetIn, _: CurrentUser, db: SessionDep):
 
 
 # ---------- 계좌 ----------
+class AccountMeta(BaseModel):
+    """절세 계산용 계좌 정보. contributions: 연도별 납입액 (원), 예: {"2026": 6000000}."""
+
+    isa_variant: Literal["general", "low_income"] | None = None  # ISA 일반형, 서민형(농어민형 포함)
+    contributions: dict[str, float] = Field(default_factory=dict)
+
+    @field_validator("contributions")
+    @classmethod
+    def _years(cls, v: dict[str, float]) -> dict[str, float]:
+        for y, amt in v.items():
+            if not (y.isdigit() and 2000 <= int(y) <= 2100) or amt < 0:
+                raise ValueError("납입액은 {연도: 0 이상 금액}")
+        return v
+
+
 class AccountIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     broker: str = Field(default="manual", max_length=50)
     account_type: AccountType
     base_currency: str = "KRW"
+    opened_on: date | None = None
+    meta: AccountMeta = Field(default_factory=AccountMeta)
+
+
+class AccountPatch(BaseModel):
+    """보낸 항목만 바꿈 (이름만 고쳐도 납입 정보가 지워지지 않게)."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    broker: str | None = Field(default=None, max_length=50)
+    account_type: AccountType | None = None
+    base_currency: str | None = None
+    opened_on: date | None = None
+    meta: AccountMeta | None = None
 
 
 class AccountOut(AccountIn):
     id: int
+
+
+def _account_out(a: Account) -> AccountOut:
+    return AccountOut(id=a.id, name=a.name, broker=a.broker, account_type=a.account_type,
+                      base_currency=a.base_currency, opened_on=a.opened_on,
+                      meta=AccountMeta.model_validate(a.meta or {}))
 
 
 def _own_account(db: Session, user: User, account_id: int) -> Account:
@@ -113,30 +147,42 @@ def _own_account(db: Session, user: User, account_id: int) -> Account:
     return a
 
 
+def _name_taken(db: Session, user: User, name: str, exclude: int | None = None) -> bool:
+    q = select(Account).where(Account.user_id == user.id, Account.name == name)
+    if exclude:
+        q = q.where(Account.id != exclude)
+    return db.scalar(q) is not None
+
+
 @router.get("/accounts", response_model=list[AccountOut])
 def list_accounts(user: CurrentUser, db: SessionDep):
-    rows = db.scalars(select(Account).where(Account.user_id == user.id).order_by(Account.id))
-    return [AccountOut(id=a.id, name=a.name, broker=a.broker, account_type=a.account_type,
-                       base_currency=a.base_currency) for a in rows]
+    return [_account_out(a) for a in db.scalars(select(Account).where(Account.user_id == user.id).order_by(Account.id))]
 
 
 @router.post("/accounts", response_model=AccountOut, status_code=201)
 def create_account(body: AccountIn, user: CurrentUser, db: SessionDep):
-    if db.scalar(select(Account).where(Account.user_id == user.id, Account.name == body.name)):
+    if _name_taken(db, user, body.name):
         raise HTTPException(409, "같은 이름의 계좌 있음")
-    a = Account(user_id=user.id, **body.model_dump())
+    a = Account(user_id=user.id, **body.model_dump(exclude={"meta"}), meta=body.meta.model_dump(exclude_none=True))
     db.add(a)
     db.commit()
-    return AccountOut(id=a.id, **body.model_dump())
+    return _account_out(a)
 
 
 @router.patch("/accounts/{account_id}", response_model=AccountOut)
-def update_account(account_id: int, body: AccountIn, user: CurrentUser, db: SessionDep):
+def update_account(account_id: int, body: AccountPatch, user: CurrentUser, db: SessionDep):
     a = _own_account(db, user, account_id)
-    for k, v in body.model_dump().items():
-        setattr(a, k, v)
+    data = body.model_dump(exclude_unset=True)
+    if data.get("name") and _name_taken(db, user, data["name"], exclude=a.id):
+        raise HTTPException(409, "같은 이름의 계좌 있음")
+    if "meta" in data:
+        a.meta = body.meta.model_dump(exclude_none=True) if body.meta else {}
+        data.pop("meta")
+    for k, v in data.items():
+        if v is not None or k == "opened_on":
+            setattr(a, k, v)
     db.commit()
-    return AccountOut(id=a.id, **body.model_dump())
+    return _account_out(a)
 
 
 @router.delete("/accounts/{account_id}", status_code=204)
@@ -188,8 +234,8 @@ def _tx_out(t: Transaction) -> TxOut:
 def _validate_tx(body: TxIn) -> None:
     if body.kind in ("buy", "sell") and (body.quantity <= 0 or body.price <= 0):
         raise HTTPException(422, "매수, 매도는 수량과 단가 필요")
-    if body.kind == "dividend" and body.amount <= 0:
-        raise HTTPException(422, "배당은 금액 필요")
+    if body.kind in ("dividend", "interest") and body.amount <= 0:
+        raise HTTPException(422, "배당, 이자는 금액 필요")
     if body.kind == "price" and body.price <= 0:
         raise HTTPException(422, "평가가 갱신은 단가 필요")
 
