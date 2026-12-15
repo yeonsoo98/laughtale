@@ -12,6 +12,7 @@ from laughtale.db.models import PoneglyphRecord
 from laughtale.modules.backtest import onepage, service
 from laughtale.modules.backtest.presets import NAMES, PRESETS
 from laughtale.modules.backtest.strategies import CASH
+from laughtale.modules.backtest.whatif import whatif
 
 router = APIRouter(prefix="/backtest", tags=["backtest"])
 MAX_ASSETS = 15
@@ -76,6 +77,36 @@ def run_portfolio(body: PortfolioIn, user: CurrentUser, db: SessionDep):
     result["page"] = page.model_dump(mode="json")
     if body.save:
         rec = PoneglyphRecord(user_id=user.id, kind="backtest", title=page.title, asof=page.asof,
+                              spec={**result["page"], "request": body.model_dump(mode="json", exclude={"save"})})
+        db.add(rec)
+        db.commit()
+        result["record_id"] = rec.id
+    return result
+
+
+class WhatIfIn(BaseModel):
+    keys: list[str] = Field(min_length=1, max_length=20)
+    buy_date: date
+    amount: float = Field(default=10_000_000, gt=0)
+    base: Literal["KRW", "USD"] = "KRW"
+    save: bool = False
+
+
+@router.post("/whatif")
+def run_whatif(body: WhatIfIn, user: CurrentUser, db: SessionDep):
+    keys = list(dict.fromkeys(body.keys))
+    try:
+        for k in keys:
+            _check_key(k)
+            if k == CASH:
+                raise ValueError("현금은 제외")
+        result = whatif(db, keys, body.buy_date, body.amount, body.base)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    page = onepage.build_whatif(result)
+    result["page"] = page.model_dump(mode="json")
+    if body.save:
+        rec = PoneglyphRecord(user_id=user.id, kind="whatif", title=page.title, asof=page.asof,
                               spec={**result["page"], "request": body.model_dump(mode="json", exclude={"save"})})
         db.add(rec)
         db.commit()

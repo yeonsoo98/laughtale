@@ -23,6 +23,23 @@ def name_of(key: str) -> str:
     return NAMES.get(key, key.split(":", 1)[-1])
 
 
+def display_names(db: Session, keys: list[str]) -> dict[str, str]:
+    """화면용 이름: 프리셋 이름 → 등록된 종목 이름 → 심볼."""
+    from sqlalchemy import select
+
+    from laughtale.db.models import Asset
+
+    out = {}
+    for k in keys:
+        if k in NAMES:
+            out[k] = NAMES[k]
+            continue
+        provider, _, symbol = k.partition(":")
+        a = db.scalar(select(Asset).where(Asset.provider == provider, Asset.symbol == symbol))
+        out[k] = a.name if a and a.name and a.name != symbol else symbol
+    return out
+
+
 def currency_of(key: str) -> str:
     provider, symbol = key.split(":", 1)
     return "KRW" if provider in KRW_PROVIDERS else YahooProvider.currency_guess(symbol)

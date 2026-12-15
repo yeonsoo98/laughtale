@@ -93,6 +93,7 @@ function PgChart({ c }: { c: Chart }) {
       {c.note && <p className="muted">{c.note}</p>}
       {c.kind === "hbar" ? <HBar c={c} /> :
        c.kind === "line" ? <><LineLegend lines={lines} /><LineChart height={260} series={lines} /></> :
+       c.kind === "heatmap" ? <Heatmap c={c} /> :
        <p className="muted">{c.kind} 차트는 아직 렌더러에 없음</p>}
     </section>
   );
@@ -102,7 +103,8 @@ function HBar({ c }: { c: Chart }) {
   // 비율(pct)은 100% 기준으로 그림 (가장 큰 값이 꽉 차 보이는 착시 방지), 100%를 넘으면 그 값 기준
   const peak = Math.max(1e-9, ...c.data.map((d) => Math.abs(d.value)));
   const max = c.format === "pct" ? Math.max(100, peak) : peak;
-  const signed = c.format === "signed_pct";  // 수익률: 상승 빨강, 하락 파랑
+  // 수익률이나 음수가 섞인 값: 양수 빨강, 음수 파랑
+  const signed = c.format === "signed_pct" || c.data.some((d) => d.value < 0);
   return (
     <table className="pg-hbar">
       <tbody>
@@ -130,4 +132,31 @@ function LineLegend({ lines }: { lines: { name: string; color: string }[] }) {
 function lineSeries(c: Chart) {
   const names = [...new Set(c.data.map((d) => d.series as string))];
   return names.map((n, i) => ({ name: n, color: PALETTE[i % PALETTE.length], points: c.data.filter((d) => d.series === n).map((d) => ({ date: d.date, value: d.value })) }));
+}
+
+/** 행 x 열 값 표. ref(기준값)보다 크면 빨강, 작으면 파랑, 차이가 클수록 진하게. 실제 표라 값 복사, 수정이 쉬움 */
+function Heatmap({ c }: { c: Chart }) {
+  const rows = [...new Set(c.data.map((d) => d.row as string))];
+  const cols = [...new Set(c.data.map((d) => d.col as string))];
+  const val = (r: string, k: string) => c.data.find((d) => d.row === r && d.col === k)?.value as number | null | undefined;
+  const nums = c.data.map((d) => d.value).filter((v): v is number => typeof v === "number");
+  const ref = c.ref ?? (nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0);
+  const span = Math.max(1e-9, ...nums.map((v) => Math.abs(v - ref)));
+  const bg = (v: number | null | undefined) => {
+    if (typeof v !== "number") return undefined;
+    const t = Math.min(1, Math.abs(v - ref) / span) * 0.55;
+    return v >= ref ? `rgba(229, 72, 77, ${t})` : `rgba(62, 99, 221, ${t})`;
+  };
+  const mid = (xs: string[]) => xs[Math.floor(xs.length / 2)];
+  return (
+    <table className="stats pg-heat">
+      <thead><tr><th></th>{cols.map((k) => <th key={k} className="num">{k}</th>)}</tr></thead>
+      <tbody>{rows.map((r) => (
+        <tr key={r}><th>{r}</th>{cols.map((k) => {
+          const v = val(r, k);
+          return <td key={k} className={`num${r === mid(rows) && k === mid(cols) ? " pg-heat-base" : ""}`} style={{ background: bg(v) }}>{typeof v === "number" ? fmt(v, c.format) : ""}</td>;
+        })}</tr>
+      ))}</tbody>
+    </table>
+  );
 }

@@ -3,6 +3,8 @@ import { api, type Bar } from "../lib/api";
 import { PRESETS, type Preset } from "../lib/presets";
 import { AssetPicker } from "../components/AssetPicker";
 import { CandleChart } from "../components/PriceChart";
+import { PgPage } from "../poneglyph/PgPage";
+import type { Page } from "../poneglyph/types";
 
 const RANGES = [
   { label: "3개월", days: 90 }, { label: "1년", days: 365 }, { label: "3년", days: 365 * 3 }, { label: "5년", days: 365 * 5 },
@@ -32,7 +34,7 @@ export default function Market() {
       loadWatch();
     } catch (e) { setError(e instanceof Error ? e.message : "관심 종목 변경 실패"); }
   };
-  const extra: Preset[] = watch.map((w) => ({ group: "관심 종목", label: w.asset.name || w.asset.symbol, provider: w.asset.provider, symbol: w.asset.symbol }));
+  const extra: Preset[] = watch.filter((w) => w.asset.provider !== "manual").map((w) => ({ group: "관심 종목", label: w.asset.name || w.asset.symbol, provider: w.asset.provider, symbol: w.asset.symbol }));
   const [days, setDays] = useState(365);
   const [bars, setBars] = useState<Bar[]>([]);
   const [error, setError] = useState("");
@@ -82,6 +84,34 @@ export default function Market() {
       )}
       {error && <div className="error">{error}</div>}
       <div className="panel"><CandleChart bars={bars} /></div>
+      <WatchBoard count={watch.length} onChange={loadWatch} />
     </section>
+  );
+}
+
+type Group = { id: string; name: string; items: string[] };
+
+/** 관심 종목 한 장 + 추천 묶음 한 번에 추가 */
+function WatchBoard({ count, onChange }: { count: number; onChange: () => void }) {
+  const [page, setPage] = useState<Page | null>(null);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [busy, setBusy] = useState("");  // 묶음 추가 중 (버튼 잠금)
+  const [loading, setLoading] = useState(false);  // 시세 불러오는 중 (버튼은 그대로)
+  const load = () => { setLoading(true); api<{ page: Page }>("/watchlist/onepage").then((r) => setPage(r.page)).finally(() => setLoading(false)); };
+  useEffect(() => { api<Group[]>("/watchlist/groups").then(setGroups); }, []);
+  useEffect(load, [count]);
+  const addGroup = async (g: Group) => {
+    setBusy(`${g.name} 추가 중`);
+    try { await api(`/watchlist/groups/${g.id}`, { method: "POST" }); onChange(); } finally { setBusy(""); }
+  };
+  return (
+    <div className="block">
+      <div className="toolbar">
+        <span className="muted">추천 묶음 추가:</span>
+        {groups.map((g) => <button key={g.id} className="ghost" title={g.items.join(", ")} onClick={() => addGroup(g)} disabled={!!busy}>{g.name}</button>)}
+        {(busy || loading) && <span className="muted">{busy || "시세 불러오는 중 (처음엔 종목마다 받느라 느림)"}</span>}
+      </div>
+      {page && <PgPage page={page} actions={<button className="ghost" onClick={load} disabled={loading}>새로고침</button>} />}
+    </div>
   );
 }

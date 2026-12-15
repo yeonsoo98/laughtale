@@ -1,0 +1,135 @@
+# 다른 PC 에서 이어서 하기
+
+회사 노트북, 개인 노트북, 개인 데스크탑 어디서든 같은 상태로 개발, 실행하기 위한 안내.
+사람과 에이전트(Claude Code) 모두 이 순서대로 진행.
+
+## 1. 지금 상태 (2026-12-15)
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| 0 | 뼈대, 로그인(공개 가입), 시세 수집 (국내, 미국, 코인, 채권, 금, 원자재, 환율) | 완료 |
+| 0.5 | Poneglyph 한 장 요약 (결론 한 줄, 한 표, 차트, 기록 저장) | 완료 |
+| 1 | 포트폴리오 (계좌, 거래, CSV, 원화 평가, 비중, 수익률 추이, 관심 종목, 백업) | 완료, 증권사 연동과 Docker 배포는 데스크탑에서 |
+| 2 | 절세 (해외주식 양도세, 금융소득, ISA, 연금 세액공제, 계좌 배치) | 완료 |
+| 3 | 백테스트 (자산배분 전략 5종, 프리셋 10개, 그때 샀다면, 단일 종목 이동평균) | 완료 |
+| 4 | 가치평가 (SEC, DART, Yahoo 재무, DCF, 역DCF, 민감도, PER 과거 범위, 비교) | 완료, DART 는 키 받아 실측 필요 |
+| 5 | 예측 검증 (피처, 워크포워드, 기준선 비교, 신호 전략 백테스트) | 완료 |
+| 다음 | 주도주 찾기 | 메뉴와 연결 구조만 (알고리즘 정한 뒤 구현) |
+
+다음 할 일 목록은 [roadmap.md](roadmap.md) 의 체크 안 된 항목.
+
+## 2. 처음 한 번 설치 (Windows)
+
+| 도구 | 버전 (확인한 값) | 설치 |
+|---|---|---|
+| Git | 2.5x | `winget install Git.Git` |
+| Python | 3.12 | `winget install Python.Python.3.12` |
+| uv | 0.13 이상 | `python -m pip install uv` |
+| Node.js | 22 이상 (확인 26) | `winget install OpenJS.NodeJS` |
+| Docker Desktop | 서버로 띄울 때만 | `winget install Docker.DockerDesktop` |
+
+줄바꿈 설정 (Windows 에서 CRLF 가 섞이지 않게, 한 번만)
+
+```powershell
+git config --global core.autocrlf input
+```
+
+## 3. 코드 받기
+
+```powershell
+git clone https://github.com/yeonsoo98/laughtale.git
+cd laughtale
+copy .env.example .env    # 값 채우기 (아래 표)
+```
+
+`.env` 값 (git 에 올리지 않음, PC 마다 따로)
+
+| 키 | 필요 | 설명 |
+|---|---|---|
+| LT_SECRET_KEY | 서버로 쓸 때 필수 | `python -c "import secrets;print(secrets.token_urlsafe(48))"` |
+| LT_DB_PASSWORD | Docker 일 때 필수 | PostgreSQL 비밀번호 |
+| LT_ALLOW_SIGNUP | 선택 | 본인만 쓰려면 false |
+| LT_DART_API_KEY | 선택 | 국내 재무 (opendart.fss.or.kr 무료). 없으면 Yahoo 재무 4년치 |
+| LT_SEC_USER_AGENT | 선택 | SEC 요청자 표시. 비우면 기본값 |
+| LT_FRED_API_KEY, LT_KIS_*, LT_TOSS_* | 선택 | 금리 지표, 증권사 연동 |
+
+개인 키, 실제 계좌번호는 개인 PC 의 `.env` 에만. 회사 노트북에는 두지 않음.
+
+## 4. 개발 모드로 실행 (Docker 없이, SQLite)
+
+```powershell
+cd backend
+python -m uv sync                      # 의존성 (scikit-learn 포함)
+python -m uv run laughtale create-user <아이디> --admin
+cd ..\web
+npm install
+cd ..
+.\scripts\dev.ps1                      # API :8000, 화면 :5173
+```
+
+- 브라우저: http://localhost:5173 , API 문서: http://localhost:8000/api/docs
+- DB 는 `var/laughtale.db`. 서버가 시작할 때 Alembic 으로 최신 스키마까지 자동 업그레이드 (현재 0005)
+- 처음 화면을 열면 시세, 재무를 외부에서 받아 캐시에 저장하느라 느림. 두 번째부터 빠름
+- 시세 화면 아래 "추천 묶음 추가" 버튼으로 관심 종목 한 번에 등록 (미국 기술주, 국내 대형주 5, 비상장, 자산군 대표)
+
+## 5. 테스트
+
+```powershell
+cd backend
+python -m uv run ruff check src tests   # 린트
+python -m uv run pytest                 # 오프라인 (외부 호출 없음, 79개)
+python -m uv run pytest -m network      # 실제 외부 API (시세 provider 13개)
+cd ..\web
+npm run build                           # 타입 검사 + 빌드
+```
+
+커밋 전 확인: 문서, 화면 문구에 가운뎃점, 긴 대시 문자, 경어체 종결이 없는지 검색 (규칙은 [../CLAUDE.md](../CLAUDE.md))
+
+## 6. 데이터 옮기기 (PC 사이)
+
+코드는 git, 데이터(계좌, 거래, 기록)는 백업 파일로.
+
+```powershell
+cd backend
+python -m uv run laughtale backup                  # var/backups/laughtale-날짜.json.gz
+python -m uv run laughtale restore <백업 파일>      # 빈 DB 에만 복원, 스키마 버전이 같아야 함
+```
+
+시세, 재무 캐시는 백업에 넣지 않음 (다시 받으면 됨). 시세까지 옮기려면 `backup --prices`.
+
+## 7. 개인 데스크탑에 서버로 띄우기 (Docker)
+
+```powershell
+docker compose up -d --build
+docker compose exec api laughtale create-user <아이디> --admin
+```
+
+- 접속 http://localhost:8080 , 밖에서는 Tailscale (`http://<데스크탑 이름>:8080`), 공유기 포트 개방 없음
+- 매일 03:30 자동 백업 (`LT_BACKUP_DIR` 를 개인 클라우드 동기화 폴더로 지정 권장)
+- Vercel 은 쓰지 않음 (백엔드, DB, 스케줄러가 계속 돌아야 함). 예전 블로그용 Vercel 프로젝트가 저장소에 연결돼 있으면 push 마다 실패 메일이 옴 → Vercel 에서 Git 연결 해제
+
+## 8. 에이전트(Claude Code)로 이어서 개발
+
+- 저장소 루트의 [CLAUDE.md](../CLAUDE.md) 를 먼저 읽음 (원칙, 실행 방법, 확장 위치, 문구 규칙)
+- 설계는 [architecture.md](architecture.md), 할 일은 [roadmap.md](roadmap.md), 요약 화면 규칙은 [poneglyph.md](poneglyph.md)
+- 요청 예시: "laughtale 로드맵에서 다음 할 일 진행해줘", "주도주 알고리즘 이렇게 넣어줘: ..."
+- 확장 위치
+
+| 추가할 것 | 위치 |
+|---|---|
+| 시세 출처 | `backend/src/laughtale/data/providers/` + `data/registry.py` |
+| 재무 출처 | `data/fundamentals/` (AnnualReport 형식으로) + `data/fundamentals/service.py` 의 candidates |
+| 백테스트 전략 | `modules/backtest/strategies.py` (클래스 + from_spec 한 줄), 프리셋은 `presets.py` |
+| 예측 모델 | `modules/forecast/models.py` 의 MODELS 에 한 줄 |
+| 주도주 알고리즘 | `modules/leaders/` 에 Scorer 구현 후 SCORERS 에 등록 |
+| 관심 종목 묶음 | `modules/watch/groups.py` |
+| 세법 수치 | `modules/tax/rules/<연도>.yaml` |
+| 화면 | `web/src/pages/`, 메뉴는 `web/src/App.tsx` 의 NAV |
+
+## 9. 알려진 한계
+
+- Yahoo(yfinance) 는 비공식 데이터. IP 차단이 오면 잠시 뒤 다시, 장기적으로 증권사 API 로
+- 국내 ETF, 주식은 배당 재투자 미반영 (가격만), 결과 화면에 표시됨
+- DART 재무는 실제 키로 아직 확인 안 함 (데스크탑에서 키 넣고 확인)
+- DCF 는 가정에 매우 민감. 금융사, 적자 기업은 계산 안 하거나 경고
+- 예측 검증 결과, 주요 지수에서 단순 기준선보다 나은 모델은 아직 없음 (화면이 그대로 보여 줌)

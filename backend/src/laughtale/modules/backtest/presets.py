@@ -6,12 +6,24 @@ NAMES = {
     "yahoo:IEF": "미 중기국채 (IEF)", "yahoo:TLT": "미 장기국채 (TLT)", "yahoo:SHY": "미 단기국채 (SHY)",
     "yahoo:BIL": "미 초단기국채 (BIL)", "yahoo:TIP": "미 물가연동채 (TIP)", "yahoo:GLD": "금 (GLD)",
     "yahoo:DBC": "원자재 (DBC)", "krx:069500": "KODEX 200", "krx:360750": "TIGER 미국S&P500",
-    "krx:411060": "ACE KRX금현물", "krx:148070": "KOSEF 국고채10년", "upbit:KRW-BTC": "비트코인", "cash": "현금",
+    "krx:411060": "ACE KRX금현물", "krx:148070": "KOSEF 국고채10년", "upbit:KRW-BTC": "비트코인 (원화)", "yahoo:BTC-USD": "비트코인 (BTC-USD)",
+    "yahoo:ETH-USD": "이더리움 (ETH-USD)", "yahoo:AAPL": "애플", "yahoo:MSFT": "마이크로소프트", "yahoo:GOOGL": "알파벳",
+    "yahoo:AMZN": "아마존", "yahoo:META": "메타", "yahoo:NVDA": "엔비디아", "yahoo:TSLA": "테슬라", "krx:005930": "삼성전자", "krx:000660": "SK하이닉스", "krx:373220": "LG에너지솔루션",
+    "krx:207940": "삼성바이오로직스", "krx:005380": "현대차", "cash": "현금",
 }
 
 ALL_WEATHER = {"yahoo:SPY": 0.30, "yahoo:TLT": 0.40, "yahoo:IEF": 0.15, "yahoo:GLD": 0.075, "yahoo:DBC": 0.075}
 
+M7 = ["yahoo:AAPL", "yahoo:MSFT", "yahoo:GOOGL", "yahoo:AMZN", "yahoo:META", "yahoo:NVDA", "yahoo:TSLA"]
+
 PRESETS = [
+    {"id": "diversified", "name": "다양한 자산 (S&P, 나스닥, 금, 채권, 코인)", "rebalance": "quarterly", "benchmark": "yahoo:SPY",
+     "desc": "S&P500 30, 나스닥100 20, 금 15, 미 중기국채 25, 비트코인 10. 비트코인 가격이 2014-09 부터라 그 뒤부터",
+     "strategy": {"kind": "fixed", "weights": {"yahoo:SPY": 0.30, "yahoo:QQQ": 0.20, "yahoo:GLD": 0.15, "yahoo:IEF": 0.25,
+                                               "yahoo:BTC-USD": 0.10}}},
+    {"id": "m7_equal", "name": "미국 빅테크 7 균등", "rebalance": "quarterly", "benchmark": "yahoo:QQQ",
+     "desc": "애플, 마이크로소프트, 알파벳, 아마존, 메타, 엔비디아, 테슬라 1/7 씩 (지금 기준 종목이라 생존 편향 있음)",
+     "strategy": {"kind": "fixed", "weights": {k: 1 / 7 for k in M7}}},
     {"id": "all_weather", "name": "올웨더 (단순화)", "rebalance": "annual", "benchmark": "yahoo:SPY",
      "desc": "주식 30, 장기채 40, 중기채 15, 금 7.5, 원자재 7.5. 경기와 물가 국면에 고르게 대비",
      "strategy": {"kind": "fixed", "weights": ALL_WEATHER}},

@@ -9,10 +9,12 @@ from laughtale.api.routers import (
     analysis,
     auth,
     backtest,
+    forecast,
     market,
     portfolio,
     records,
     tax,
+    valuation,
 )
 from laughtale.core.config import get_settings
 from laughtale.core.logging import setup_logging
@@ -32,7 +34,7 @@ def create_app() -> FastAPI:
                   docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True,
                        allow_methods=["*"], allow_headers=["*"])
-    for r in (auth.router, market.router, analysis.router, accounts.router, portfolio.router, records.router, tax.router, backtest.router):
+    for r in (auth.router, market.router, analysis.router, accounts.router, portfolio.router, records.router, tax.router, backtest.router, valuation.router, forecast.router):
         app.include_router(r, prefix="/api")
 
     @app.get("/api/health")

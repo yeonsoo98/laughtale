@@ -6,7 +6,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 Tone = Literal["up", "down", "neutral"]
-Format = Literal["text", "number", "won", "pct", "signed_pct", "qty"]
+# won_compact: 333.6조원, usd_compact: $340.5B, x: 배수 (PER 23.4배)
+Format = Literal["text", "number", "won", "won_compact", "usd", "usd_compact", "x", "pct", "signed_pct", "qty"]
 
 
 class Figure(BaseModel):
@@ -40,8 +41,10 @@ class Chart(BaseModel):
     title: str
     note: str = ""
     # hbar: [{label, value, group?}] / line: [{series, date, value}] / dumbbell: [{label, a, b}]
+    # heatmap: [{row, col, value}] (행, 열 순서는 처음 나온 순서)
     data: list[dict]
     format: Format = "number"
+    ref: float | None = None  # heatmap 색의 기준값 (예: 현재가. 위는 빨강, 아래는 파랑)
 
 
 class Source(BaseModel):

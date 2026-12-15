@@ -45,6 +45,11 @@
   - 원화 기준이면 달러 자산 x 그날 원/달러. Yahoo 환율의 하루짜리 튐은 `data/clean.remove_spikes` 로 보정
   - 변동성, 샤프는 주간 수익률로 (일별 잡음, 휴장일 차이에 덜 흔들림), 낙폭은 일별
   - 새 전략: `strategies.py` 에 클래스(lookback_days, assets, __call__) + `from_spec` 한 줄, 프리셋은 `presets.py`
+- 재무 (`data/fundamentals/`): 출처마다 다른 형식을 AnnualReport(연간 표)로. 미국은 SEC companyfacts (태그가 해마다 바뀌어 후보 태그를 해별로 채움), 국내는 DART 키가 있으면 DART, 없으면 Yahoo. `fundamental_snapshots` 에 JSON 으로 캐시, 갱신 실패 시 예전 값
+- 가치평가 (`modules/valuation/`): 현재 배수는 최신 발행 주식 수, 과거 PER 은 결산일 종가 x 그해 주식 수 (출처가 재작성한 값에는 그 뒤 분할만 빠져 있어 '나중 분할' 곱한 후보 중 지금 주식 수에 가까운 값). DCF 기본 가정: 기준 FCF 최근 3년 평균, 성장률 매출 5년 연복리 (0~15% 로 제한), 할인율 9% (원화 10%), 영구 2.5% (원화 2%)
+- 예측 (`modules/forecast/`): 백테스트 모듈을 직접 씀 (예측은 백테스트로 검증한다는 원칙, 모듈 간 의존의 유일한 예외). i 일에 학습할 때 라벨이 i 일 종가로 확정된 표본(s + h <= i)만 사용. 겹치는 라벨 때문에 검정은 유효 표본 N/h 로. 신호는 SignalStrategy 로 백테스트 엔진에 그대로 넣음 (전날 신호, 다음 날 체결)
+- 관심 종목 (`modules/watch/`): 추천 묶음은 코드에 (DB 무관, 어느 PC 에서나 버튼 한 번). 비상장은 수동 자산 (시세 없음)
+- 주도주 (`modules/leaders/`): Scorer 계약만 정의 (입력 후보 키, 출력 점수와 근거). 등록된 알고리즘이 없으면 화면은 준비 중 표시
 - 차트: TradingView lightweight-charts (Apache 2.0, 상업 이용 가능, 화면에 TradingView 로고 표기 조건)
 - 색상: 한국식 (상승 빨강, 하락 파랑)
 

@@ -5,6 +5,7 @@ import { AssetPicker } from "../components/AssetPicker";
 import { LineChart } from "../components/PriceChart";
 import { PgPage } from "../poneglyph/PgPage";
 import type { Page } from "../poneglyph/types";
+import { KEY_RE, useWatchAssets } from "../lib/watch";
 
 type Kind = "fixed" | "trend" | "dual_momentum" | "momentum" | "inverse_vol";
 type Strategy = {
@@ -28,7 +29,7 @@ const REBAL: [string, string][] = [["monthly", "매월"], ["quarterly", "분기"
 const thisYear = new Date().getFullYear();
 
 export default function Backtest() {
-  const [mode, setMode] = useState<"portfolio" | "single">("portfolio");
+  const [mode, setMode] = useState<"portfolio" | "whatif" | "single">("portfolio");
   return (
     <section>
       <div className="row-between">
@@ -38,17 +39,20 @@ export default function Backtest() {
         </div>
         <div className="seg">
           <button className={mode === "portfolio" ? "on" : ""} onClick={() => setMode("portfolio")}>자산배분</button>
+          <button className={mode === "whatif" ? "on" : ""} onClick={() => setMode("whatif")}>그때 샀다면</button>
           <button className={mode === "single" ? "on" : ""} onClick={() => setMode("single")}>단일 종목 이동평균</button>
         </div>
       </div>
-      {mode === "portfolio" ? <PortfolioBacktest /> : <SingleAsset />}
+      {mode === "portfolio" ? <PortfolioBacktest /> : mode === "whatif" ? <WhatIf /> : <SingleAsset />}
     </section>
   );
 }
 
 function PortfolioBacktest() {
   const [presets, setPresets] = useState<Preset[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
+  const [baseNames, setNames] = useState<Record<string, string>>({});
+  const watch = useWatchAssets();
+  const names = useMemo(() => ({ ...Object.fromEntries(watch.map((w) => [`${w.provider}:${w.symbol}`, w.label])), ...baseNames }), [watch, baseNames]);
   const [presetId, setPresetId] = useState("all_weather");
   const [title, setTitle] = useState("올웨더 (단순화)");
   const [st, setSt] = useState<Strategy>({ kind: "fixed", weights: {} });
@@ -225,6 +229,64 @@ function WeightsTable({ res }: { res: Result }) {
         ))}</tbody>
       </table></div>
     </div>
+  );
+}
+
+// ---------- 그때 샀다면 ----------
+const DEFAULT_WHATIF = ["yahoo:SPY", "yahoo:QQQ", "yahoo:GLD", "yahoo:TLT", "yahoo:BTC-USD"];
+
+function WhatIf() {
+  const watch = useWatchAssets();
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [keys, setKeys] = useState<string[]>(DEFAULT_WHATIF);
+  const [day, setDay] = useState("2020-03-23");
+  const [amount, setAmount] = useState(10_000_000);
+  const [base, setBase] = useState("KRW");
+  const [custom, setCustom] = useState("");
+  const [page, setPage] = useState<Page | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  useEffect(() => { api<{ names: Record<string, string> }>("/backtest/presets").then((r) => setNames(r.names)); }, []);
+  const all = useMemo<Record<string, string>>(() => ({ ...names, ...Object.fromEntries(watch.map((w) => [`${w.provider}:${w.symbol}`, w.label])) }), [names, watch]);
+  const label = (k: string) => all[k] ?? k;
+  const run = async (save = false) => {
+    setBusy(true); setError(""); setSaved("");
+    try {
+      const r = await api<{ page: Page }>("/backtest/whatif", { method: "POST", json: { keys, buy_date: day, amount, base, save } });
+      setPage(r.page);
+      if (save) setSaved("기록에 저장");
+    } catch (e) { setError(e instanceof Error ? e.message : "실패"); }
+    finally { setBusy(false); }
+  };
+  const add = (k: string) => { if (k && !keys.includes(k)) setKeys([...keys, k]); };
+  return (
+    <>
+      <div className="block">
+        <p className="muted">같은 날 같은 금액으로 각각 샀다면 지금 얼마인지. 배당 재투자, 원화 기준이면 환율 변화 포함</p>
+        <table className="form-table"><tbody>
+          <tr><th>매수일</th><td><input type="date" value={day} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDay(e.target.value)} /></td>
+              <th>종목별 금액</th><td><input type="number" value={amount} onChange={(e) => setAmount(+e.target.value)} /></td>
+              <th>기준 통화</th><td><select value={base} onChange={(e) => setBase(e.target.value)}><option value="KRW">원화</option><option value="USD">달러</option></select></td></tr>
+        </tbody></table>
+        <div className="chips">
+          {keys.map((k) => <span key={k} className="chip">{label(k)} <button className="link danger" onClick={() => setKeys(keys.filter((x) => x !== k))}>x</button></span>)}
+        </div>
+        <div className="toolbar">
+          <select value="" onChange={(e) => add(e.target.value)}>
+            <option value="">종목 추가</option>
+            {watch.length > 0 && <optgroup label="관심 종목">{watch.map((w) => `${w.provider}:${w.symbol}`).filter((k) => !keys.includes(k)).map((k) => <option key={k} value={k}>{label(k)}</option>)}</optgroup>}
+            <optgroup label="기본">{Object.keys(names).filter((k) => k !== "cash" && !keys.includes(k)).map((k) => <option key={k} value={k}>{label(k)}</option>)}</optgroup>
+          </select>
+          {watch.length > 0 && <button className="ghost" onClick={() => setKeys([...new Set([...keys, ...watch.map((w) => `${w.provider}:${w.symbol}`)])].slice(0, 20))}>관심 종목 전부</button>}
+          <input placeholder="직접 입력 (예: yahoo:PLTR)" value={custom} onChange={(e) => setCustom(e.target.value)} style={{ width: 200 }} />
+          <button className="ghost" disabled={!KEY_RE.test(custom.trim())} onClick={() => { add(custom.trim()); setCustom(""); }}>추가</button>
+          <button onClick={() => run(false)} disabled={busy || !keys.length}>{busy ? "계산 중" : "실행"}</button>
+        </div>
+        {error && <div className="error">{error}</div>}
+      </div>
+      {page && <div className="block"><PgPage page={page} actions={<button className="ghost" onClick={() => run(true)} disabled={busy}>기록에 저장</button>} />{saved && <p className="ok">{saved}</p>}</div>}
+    </>
   );
 }
 

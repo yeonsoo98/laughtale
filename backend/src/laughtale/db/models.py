@@ -1,8 +1,8 @@
 """DB 테이블. 모든 사용자 데이터는 user_id 로 분리 (나중에 다중 사용자 서비스 대비)."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, Date, Float, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from laughtale.core.types import AccountType, AssetClass, Market
@@ -98,6 +98,19 @@ class PriceBar(Base):
     close: Mapped[float] = mapped_column(Float)
     volume: Mapped[float] = mapped_column(Float, default=0.0)
     adj_close: Mapped[float | None] = mapped_column(Float)  # 배당 재투자 반영 (yahoo 만 제공)
+
+
+class FundamentalSnapshot(Base):
+    """재무 캐시: 출처별 연간 재무를 통째로 JSON 으로 (형식은 data/fundamentals/base.Fundamentals)."""
+
+    __tablename__ = "fundamental_snapshots"
+    __table_args__ = (UniqueConstraint("source", "symbol"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(20))
+    symbol: Mapped[str] = mapped_column(String(40), index=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    data: Mapped[dict] = mapped_column(JSON)
 
 
 class JournalEntry(TimestampMixin, Base):

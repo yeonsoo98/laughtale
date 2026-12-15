@@ -641,15 +641,11 @@ dependencies = [
     { name = "pyjwt" },
     { name = "python-multipart" },
     { name = "pyyaml" },
+    { name = "scikit-learn" },
     { name = "sqlalchemy" },
     { name = "typer" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "yfinance" },
-]
-
-[package.optional-dependencies]
-ml = [
-    { name = "scikit-learn" },
 ]
 
 [package.dev-dependencies]
@@ -674,13 +670,12 @@ requires-dist = [
     { name = "pyjwt", specifier = ">=2.10" },
     { name = "python-multipart", specifier = ">=0.0.34" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "scikit-learn", marker = "extra == 'ml'", specifier = ">=1.6" },
+    { name = "scikit-learn", specifier = ">=1.6" },
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "typer", specifier = ">=0.15" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
     { name = "yfinance", specifier = ">=0.2.50" },
 ]
-provides-extras = ["ml"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -28,6 +28,10 @@ class Settings(BaseSettings):
 
     # 외부 API 키 (무료 발급, 없으면 해당 기능만 비활성)
     fred_api_key: str | None = None
+    dart_api_key: str | None = None  # 국내 재무 (opendart.fss.or.kr 무료 발급). 없으면 Yahoo 재무로 대체
+    # SEC EDGAR 는 요청자 표시(User-Agent)를 요구. 공개 서버로 쓸 때는 연락 가능한 값으로 .env 에 지정
+    sec_user_agent: str = "laughtale-research/0.1 (personal research tool)"
+    fundamentals_ttl_days: int = 7  # 재무 캐시 갱신 주기
     krx_id: str | None = None
     krx_pw: str | None = None
     toss_client_id: str | None = None

@@ -62,3 +62,52 @@ def build(result: dict, title: str, rebalance: str, fee_rate: float, today: date
                 lead=lead, figures=figures, table=table, charts=charts, insights=insights[:5],
                 sources=[Source(name="가격", method="Yahoo 배당 재투자 가격, KRX 종가, Upbit"),
                          Source(name="방식", method="일 단위 시뮬레이션, 전날까지 정보로 결정하고 그날 종가 체결")])
+
+
+def build_whatif(r: dict, today: date | None = None) -> Page:
+    unit = "won" if r["base"] == "KRW" else "usd"
+    big = "won_compact" if r["base"] == "KRW" else "usd_compact"
+    ok = [x for x in r["rows"] if "error" not in x]
+    figures, lead = [], f"{r['buy_date']} 에 {{amt}} 씩 샀다면"
+    figures.append(Figure(key="amt", label="종목별 매수 금액", value=r["amount"], format=big))
+    if ok:
+        best = ok[0]
+        figures += [Figure(key="best", label="최고 수익률", value=best["return"] * 100, format="signed_pct", tone="up" if best["return"] > 0 else "down"),
+                    Figure(key="best_v", label="지금 가치", value=best["value"], format=big),
+                    Figure(key="tin", label="합계 투입", value=r["total_in"], format=big),
+                    Figure(key="tnow", label="합계 지금", value=r["total_now"], format=big)]
+        lead += f": 가장 많이 오른 건 {best['name']} ({{best}}, 지금 {{best_v}})."
+        if len(ok) > 1:
+            lead += " 전체 {tin} → {tnow}."
+    else:
+        lead += ": 계산 가능한 종목 없음."
+    pct = lambda v: None if v is None else v * 100
+    table = Table(
+        title="종목별 결과", note=f"{r['base']} 기준, 배당 재투자 (Yahoo), 세금, 수수료 미반영",
+        columns=[Column(key="name", label="종목"), Column(key="bought", label="매수일"),
+                 Column(key="return", label="수익률", format="signed_pct", tone_by_sign=True, bar=True),
+                 Column(key="local_return", label="현지 통화 수익률", format="signed_pct", tone_by_sign=True),
+                 Column(key="fx_effect", label="환율 효과", format="signed_pct", tone_by_sign=True),
+                 Column(key="value", label="지금 가치", format=unit), Column(key="cagr", label="연복리", format="signed_pct", tone_by_sign=True),
+                 Column(key="mdd", label="중간 최대 낙폭", format="signed_pct", tone_by_sign=True),
+                 Column(key="from_peak", label="고점 대비 지금", format="signed_pct", tone_by_sign=True)],
+        rows=[{**x, **{k: pct(x[k]) for k in ("return", "local_return", "fx_effect", "cagr", "mdd", "from_peak")}} for x in ok],
+    )
+    top = [x["key"] for x in ok[:6]]
+    line = [{"series": next(x["name"] for x in ok if x["key"] == k), "date": p["date"], "value": p[k]}
+            for p in r["series"] for k in top if p.get(k) is not None]
+    charts = [Chart(kind="line", title="평가액 추이", note="수익률 상위 6개", data=line, format=big)] if line else []
+    insights = []
+    worst = [x for x in ok if x["mdd"] < -0.3]
+    if worst:
+        w = min(worst, key=lambda x: x["mdd"])
+        insights.append(f"중간에 가장 크게 빠진 종목: {w['name']} {w['mdd'] * 100:.0f}% (끝까지 들고 있었어야 이 결과)")
+    fx = [x for x in ok if x["fx_effect"] is not None]
+    if fx:
+        avg = sum(x["fx_effect"] for x in fx) / len(fx)
+        insights.append(f"환율 효과 {avg * 100:+.1f}% (매수일 대비 원/달러 변화만큼 원화 수익이 더해지거나 빠짐)")
+    insights += [f"{x['name']}: {x['error']}" for x in r["rows"] if "error" in x]
+    insights += r["notes"]
+    return Page(title="그때 샀다면", asof=today or date.today(), subtitle=f"{r['buy_date']} 매수, 지금까지", lead=lead, figures=figures,
+                table=table, charts=charts, insights=insights[:5],
+                sources=[Source(name="가격", method="Yahoo 배당 재투자 가격, KRX 종가, Upbit")])

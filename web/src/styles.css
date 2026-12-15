@@ -99,3 +99,6 @@ table.stats.wide td.wrap { white-space: normal; min-width: 140px; }
 .rules-values { font-size: 12px; line-height: 1.6; min-width: 280px; }
 .pg-hbar-fill.pos { background: var(--up); }
 .pg-hbar-fill.neg { background: var(--down); }
+.pg-heat td.pg-heat-base { outline: 2px solid var(--text); outline-offset: -2px; font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 14px; padding: 3px 10px; background: var(--panel); font-size: 13px; }

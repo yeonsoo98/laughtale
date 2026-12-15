@@ -11,11 +11,14 @@
 | 단계 | 모듈 | 상태 |
 |---|---|---|
 | 0 | 뼈대, 로그인, 데이터 수집 (국내, 미국, 코인, 채권, 금, 원자재, 환율) | 완료 |
-| 1 | 포트폴리오 (계좌, 거래, 평가, 비중, 리밸런싱), 증권사 연동 (토스, 한국투자) | 예정 |
-| 2 | 절세 (연금저축, IRP, ISA, 해외주식 양도세, 배당, 금융소득종합과세) | 연금 세액공제 계산만 |
-| 3 | 백테스트 (전략 라이브러리, 다자산 포트폴리오) | 이동평균 교차 1종 |
-| 4 | 가치평가 (DCF, 상대가치, 재무 데이터 수집) | DCF 함수만 |
-| 5 | ML 예측 (백테스트로 검증 후 노출) | 인터페이스만 |
+| 1 | 포트폴리오 (계좌, 거래, 원화 평가, 비중, 수익률 추이), 관심 종목, 백업 | 완료 (증권사 연동은 데스크탑에서) |
+| 2 | 절세 (연금저축, IRP, ISA, 해외주식 양도세, 금융소득) | 완료 |
+| 3 | 백테스트 (자산배분 전략, 다자산, 환율, 그때 샀다면) | 완료 |
+| 4 | 가치평가 (SEC, DART 재무, DCF, 역DCF, 민감도, 상대가치) | 완료 |
+| 5 | ML 예측 검증 (워크포워드, 기준선 비교, 백테스트 연동) | 완료 |
+| 다음 | 주도주 찾기 | 자리만 마련 |
+
+다른 PC 에서 이어서 하기: [docs/setup.md](docs/setup.md)
 
 ## 구조
 
@@ -25,9 +28,9 @@ backend/   Python 3.12, FastAPI
     core/       설정, 공통 타입
     db/         SQLAlchemy 모델 (PostgreSQL, 개발 시 SQLite)
     auth/       비밀번호 해시(argon2), 세션 토큰(JWT, httpOnly 쿠키)
-    data/       시세 provider (yahoo, krx, upbit, fred) + DB 캐시
+    data/       시세 provider (yahoo, krx, upbit, fred), 재무 (sec, dart, yahoo) + DB 캐시
     brokers/    증권사 계좌 연동 (toss, kis)
-    modules/    portfolio, tax, backtest, valuation, forecast
+    modules/    portfolio, tax, backtest, valuation, forecast, watch, leaders
     api/        HTTP API
     scheduler/  장 마감 후 시세 갱신
 web/       React + TypeScript + Vite, 차트는 TradingView lightweight-charts

@@ -22,10 +22,8 @@ dependencies = [
     "finance-datareader>=0.9.110",
     "typer>=0.15",
     "python-multipart>=0.0.34",
+    "scikit-learn>=1.6",
 ]
-
-[project.optional-dependencies]
-ml = ["scikit-learn>=1.6"]
 
 [project.scripts]
 laughtale = "laughtale.cli:app"

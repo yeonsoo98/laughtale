@@ -233,3 +233,34 @@ def test_weekly_vol_ignores_daily_noise():
     smooth = pd.Series(1.0003 ** np.arange(520), index=idx)
     noisy = smooth * np.where(np.arange(520) % 2 == 0, 1.01, 1.0)  # 하루걸러 1% 튀는 잡음
     assert compute(noisy).vol < 0.12  # 일별이었으면 약 16%
+
+
+def test_whatif_api(client, fake_prices):
+    from tests.test_portfolio_api import login
+
+    login(client, "wi_user")
+    r = client.post("/api/backtest/whatif", json={"keys": ["yahoo:SPY", "krx:069500", "yahoo:AGG"], "buy_date": "2017-01-02",
+                                                   "amount": 1_000_000})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    names = [x["name"] for x in out["rows"]]
+    assert names[0].startswith("미국 S&P500") and len(names) == 3  # 수익률 높은 순
+    spy = out["rows"][0]
+    assert spy["fx_effect"] is not None and spy["local_return"] is not None
+    assert (1 + spy["return"]) == pytest.approx((1 + spy["local_return"]) * (1 + spy["fx_effect"]))
+    kodex = next(x for x in out["rows"] if x["key"] == "krx:069500")
+    assert kodex["fx_effect"] is None
+    assert out["total_in"] == 3_000_000 and out["page"]["title"] == "그때 샀다면"
+    assert client.post("/api/backtest/whatif", json={"keys": ["yahoo:SPY"], "buy_date": "2999-01-01"}).status_code == 422
+
+
+def test_watch_groups(client):
+    from tests.test_portfolio_api import login
+
+    login(client, "wg_user")
+    groups = {g["id"] for g in client.get("/api/watchlist/groups").json()}
+    assert {"us_tech", "kr_large", "private", "multi_asset"} <= groups
+    assert client.post("/api/watchlist/groups/private").json() == {"added": 2}
+    assert client.post("/api/watchlist/groups/private").json() == {"added": 0}  # 중복 없음
+    page = client.get("/api/watchlist/onepage").json()
+    assert all(r["note"] == "비상장, 시세 없음" for r in page["rows"])

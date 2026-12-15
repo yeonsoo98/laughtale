@@ -36,10 +36,11 @@
 - 장식 금지: 영문 라벨, 거대 숫자, 똑같은 카드 반복, 슬로건형 제목
 - 회사 자료로 만든 페이지는 개인 저장소(이 repo, 개인 Drive)에 두지 않음
 
-## laughtale 연동 (예정)
-- `backend/src/laughtale/modules/poneglyph/`: 명세 스키마(pydantic), 명세 저장 테이블 (기록)
-- `web/src/poneglyph/`: 명세 → 화면 렌더러 (차트 종류별 컴포넌트)
-- laughtale 화면의 요약(첫 화면, 백테스트 결과, 절세 결과)은 명세를 만들어 렌더러로 그림
+## laughtale 연동 (2026-12-15 기준)
+- 스키마: `backend/src/laughtale/poneglyph/spec.py` (pydantic), 저장: poneglyph_records 테이블 (기록 화면)
+- 렌더러: `web/src/poneglyph/PgPage.tsx`. 그리는 차트: hbar (가로 막대, 수익률은 상승 빨강 하락 파랑), line (시계열, 전체 폭), heatmap (행 x 열 실제 표, ref 기준 위 빨강 아래 파랑, 가운데 칸 강조). 덤벨, 산점도는 아직
+- 숫자 형식: number, pct, signed_pct, won, won_compact (333.6조원), usd, usd_compact ($340.5B), x (23.4배), qty
+- 쓰는 화면: 내 자산, 올해 세금, 백테스트, 그때 샀다면, 관심 종목, 가치평가, 가치평가 비교, 예측 검증
 
 ## 페이지 목록
 | 번호 | 제목 | 기준일 | 위치 |

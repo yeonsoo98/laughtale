@@ -17,6 +17,9 @@ from laughtale.data.registry import get_provider
 from laughtale.db.models import Account, Asset, Transaction, User, WatchItem
 from laughtale.modules.portfolio.service import build_positions
 from laughtale.modules.portfolio.valuation import MANUAL, fx_to_krw
+from laughtale.modules.watch import quotes as watch_quotes
+from laughtale.modules.watch.groups import GROUPS
+from laughtale.modules.watch.quotes import quote_rows
 
 router = APIRouter(tags=["accounts"])
 Kind = Literal["buy", "sell", "dividend", "interest", "price"]
@@ -463,3 +466,37 @@ def remove_watch(watch_id: int, user: CurrentUser, db: SessionDep):
         raise HTTPException(404, "관심 종목 없음")
     db.delete(w)
     db.commit()
+
+
+@router.get("/watchlist/groups")
+def watch_groups(_: CurrentUser):
+    return [{"id": k, "name": g["name"], "items": [f"{n}" for _, _, n, _ in g["items"]]} for k, g in GROUPS.items()]
+
+
+@router.post("/watchlist/groups/{group_id}")
+def add_watch_group(group_id: str, user: CurrentUser, db: SessionDep):
+    """추천 묶음을 한 번에 관심 종목으로 (이미 있는 건 건너뜀)."""
+    g = GROUPS.get(group_id)
+    if not g:
+        raise HTTPException(404, "묶음 없음")
+    have = {w.asset_id for w in db.scalars(select(WatchItem).where(WatchItem.user_id == user.id))}
+    added = 0
+    for provider, symbol, name, cls in g["items"]:
+        currency = "USD" if provider == "yahoo" else "KRW"
+        if provider == MANUAL:
+            currency = "USD"
+        a = get_or_create_asset(db, AssetIn(provider=provider, symbol=symbol, name=name, asset_class=cls, currency=currency))
+        if a.id not in have:
+            db.add(WatchItem(user_id=user.id, asset_id=a.id, memo=g["name"]))
+            have.add(a.id)
+            added += 1
+    db.commit()
+    return {"added": added}
+
+
+@router.get("/watchlist/onepage")
+def watch_onepage(user: CurrentUser, db: SessionDep):
+    items = [(w.asset.provider, w.asset.symbol, w.asset.name or w.asset.symbol, w.asset.currency)
+             for w in db.scalars(select(WatchItem).where(WatchItem.user_id == user.id).order_by(WatchItem.id))]
+    rows = quote_rows(db, items)
+    return {"rows": rows, "page": watch_quotes.build(rows).model_dump(mode="json")}
