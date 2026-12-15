@@ -38,7 +38,7 @@ docs/      설계 문서
 
 1. Docker Desktop 설치
 2. `.env.example` 을 `.env` 로 복사 후 `LT_DB_PASSWORD`, `LT_SECRET_KEY` 설정
-3. 실행
+3. 실행 (처음 가입한 계정이 관리자, 또는 아래 명령으로 생성)
    ```powershell
    docker compose up -d --build
    docker compose exec api laughtale create-user <아이디> --admin
