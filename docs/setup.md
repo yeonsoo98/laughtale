@@ -16,12 +16,13 @@ A. 이미 받아 둔 PC
 cd laughtale
 git status                                        # 올리지 않은 변경이 있으면 먼저 정리
 git pull
-if (Test-Path var\laughtale.db) { Copy-Item var\laughtale.db var\laughtale_before.db }   # 서버를 끈 상태에서
+mkdir var\before -Force; Copy-Item var\laughtale.db* var\before   # 서버를 끈 상태에서, DB 가 없으면 건너뜀
 cd backend; python -m uv sync; cd ..
 cd web; npm install; cd ..
 .\scripts\dev.ps1
 ```
 
+- `laughtale.db`, `-wal`, `-shm` 은 한 묶음. 최근 변경이 `-wal` 에 남아 있을 수 있어 `.db` 하나만 복사하면 빠질 수 있음
 - DB 사본을 먼저 두는 이유: 서버를 켜면 DB 구조가 자동으로 0009 까지 올라가고 되돌릴 수 없음
 - 구조를 올린 DB 는 예전 코드에서 열지 않음. 모든 PC 의 코드를 같이 맞춤
 
@@ -142,7 +143,7 @@ npm run e2e                             # 실제 브라우저(Edge) 기능 테�
 코드는 git, 데이터(계정, 관심 종목, 계좌, 거래, 기록)는 백업 파일로. 두 PC 모두 먼저 `git pull` 로 같은 코드여야 함.
 
 ```powershell
-# 데이터가 있는 PC (예전 DB 면 최신 구조로 올린 뒤 백업하므로 var\laughtale.db 사본 먼저)
+# 데이터가 있는 PC (예전 DB 면 최신 구조로 올린 뒤 백업하므로 위 A 의 사본 명령 먼저)
 cd backend
 python -m uv run laughtale backup                  # 저장 위치가 화면에 표시됨, 기본 var/backups
 
@@ -152,7 +153,7 @@ python -m uv run laughtale restore <백업 파일>
 ```
 
 - 계정도 같이 옮겨짐 → 옮긴 뒤 원래 아이디와 비밀번호로 로그인
-- 이미 계정을 만든 PC 라면 서버를 끄고 `var\laughtale.db` 를 다른 이름으로 바꾼 뒤 복원
+- 이미 계정을 만든 PC 라면 서버를 끄고 `var\laughtale.db*` 파일을 모두 다른 폴더로 옮긴 뒤 복원
 - 양쪽 데이터를 합치는 기능은 없음. 한 PC 를 원본으로 정하고 사용
 - 백업 파일에는 개인 자산 정보가 있음 → USB 나 개인 클라우드로만 옮기고 git, 회사 Drive 에 올리지 않음
 - 시세 캐시는 빠져 있음 (다시 받으면 됨). 같이 옮기려면 `backup --prices`
