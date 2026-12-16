@@ -26,9 +26,12 @@ const start = (cmd, args, cwd, log) => {
   const fd = fs.openSync(log, "w");
   return spawn(cmd, args, { cwd, env, stdio: ["ignore", fd, fd] });
 };
+// 개발 서버와 부딪히지 않게 빌드 결과물로 테스트 (실제 배포와 같은 파일)
+const built = spawnSync(process.execPath, ["node_modules/vite/bin/vite.js", "build"], { cwd: WEB, env, encoding: "utf8" });
+if (built.status !== 0) { console.error(built.stdout, built.stderr); process.exit(1); }
 const procs = [
   start(py, ["-m", "uvicorn", "laughtale.api.main:app", "--port", String(API_PORT)], BACK, apiLog),
-  start(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(WEB_PORT), "--strictPort"], WEB, webLog),
+  start(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", String(WEB_PORT), "--strictPort"], WEB, webLog),
 ];
 const stop = () => procs.forEach((p) => (win ? spawnSync("taskkill", ["/pid", String(p.pid), "/t", "/f"], { stdio: "ignore" }) : p.kill()));
 
@@ -78,22 +81,24 @@ async function run() {
 
   // ---------- 로그인 전 ----------
   await step("소개 화면", async () => {
-    await go("/"); await p.waitForSelector("table.plans");
+    await go("/"); await p.waitForSelector(".pt table");
     check("로그인 전 첫 화면은 소개", p.url().endsWith("/intro"));
-    check("요금 표시", (await p.textContent("table.plans")).includes("월 5,900원"));
+    check("요금 표시", (await p.textContent(".pt table")).includes("월 5,900원"));
     await shot("01_intro");
   });
-  await step("가입 없이 그때 샀다면", async () => {
-    await p.click("text=그때 샀다면 계산해 보기");
-    await p.waitForSelector("select[aria-label='종목 추가'] option:nth-child(3)", { state: "attached" });
-    await p.click("text=계산하기"); await p.waitForSelector(".pg-lead", { timeout: 120000 });
-    check("체험 결과에 5종목", await p.locator(".pg table tbody tr").count() >= 5);
-    check("주소에 조건 저장", /d=2020-03-23/.test(p.url()));
-    await shot("02_try");
-    const shared = await ctx.newPage(); await shared.goto(p.url());
-    await shared.waitForSelector(".pg-lead", { timeout: 60000 }); check("공유 주소로 바로 결과", true); await shared.close();
-    await p.locator("input[type=date]").fill("1999-01-01"); await p.click("text=계산하기"); await p.waitForSelector(".error");
-    check("잘못된 날짜는 한글 안내", (await p.textContent(".error")).includes("2000년부터"));
+  await step("가입 없이 계산", async () => {
+    await p.waitForSelector(".calc-big"); const before = await p.textContent(".calc-big");
+    await p.locator(".calc-salary input").first().fill("2800000"); await p.waitForSelector(".calc-warn"); check("월급을 연봉 칸에 넣으면 안내", true);
+    await p.click(".calc-bands >> text=7,000만 초과"); check("연봉 구간 선택", (await p.locator(".calc-salary input").first().inputValue()) === "80,000,000");
+    await p.locator(".calc-salary input").first().fill("60000000"); await p.waitForFunction((b) => document.querySelector(".calc-big")?.textContent !== b, before);
+    check("연봉을 바꾸면 환급도 변경", (await p.textContent(".calc-big")).includes("79"), await p.textContent(".calc-big"));
+    await p.waitForSelector(".sim-out", { timeout: 120000 }); await shot("01_intro");
+    await p.click("text=비율을 바꿔 매달 모았다면 계산해 보기"); await p.waitForURL(/try/); await p.waitForSelector(".sim-out", { timeout: 120000 });
+    check("섞은 자산 4개 결과", await p.locator(".sim table tbody tr").count() === 4); const was = await p.textContent(".sim .home-total");
+    await p.click(".seg >> text=100만원"); await p.waitForFunction((b) => document.querySelector(".sim .home-total")?.textContent !== b, was, { timeout: 60000 }); check("금액을 바꾸면 결과 변경", true); await shot("02_try");
+    await go("/learn"); await p.waitForSelector(".learn-list details"); await p.click("summary:has-text('연금저축')"); check("설명에 올해 한도", (await p.locator("#pension").textContent()).includes("600만원")); await shot("02_learn");
+    await p.click(".rb-map button[aria-label='연봉 5,500만~7,000만']"); const say = await p.textContent(".rb-say"); check("연봉 구간을 누르면 계좌 기준 변경", say.includes("119만원") && say.includes("200만원") && say.includes("75만원"), say);
+    check("확인 안 된 기준은 확인 중", await p.locator(".rb-pending").count() === 1);
   });
   await step("가입", async () => {
     await go("/signup");
@@ -105,12 +110,22 @@ async function run() {
   });
 
   // ---------- 빈 상태 ----------
-  for (const [u, t] of [["/portfolio", "계좌, 거래"], ["/tax", "절세"], ["/records", "기록"], ["/watch", "관심 종목"], ["/market", "시세 차트"], ["/backtest", "백테스트"], ["/valuation", "가치평가"], ["/forecast", "예측 검증"], ["/leaders", "주도주"], ["/account", "내 계정"]]) {
+  for (const [u, t] of [["/portfolio", "계좌, 거래"], ["/tax", "절세"], ["/records", "기록"], ["/watch", "관심 종목"], ["/market", "시세 차트"], ["/valuation", "적정주가 확인"], ["/plan", "적립 계획"], ["/learn", "쉬운 설명"], ["/try", "매달 모았다면"], ["/forecast", "예측 검증"], ["/leaders", "주도주"], ["/account", "내 계정"]]) {
     await step(`빈 상태 ${u}`, async () => {
       await go(u); await main().locator("h2").first().waitFor();
       check(`빈 상태 ${t}`, (await main().locator("h2").first().textContent()) === t && await main().locator(".error").count() === 0, await main().locator(".error").allTextContents().then(String));
     });
   }
+
+  await step("적립 계획", async () => {
+    await go("/plan"); await p.click(".calc-fill >> text=월 50만원"); await p.click("text=이 계획으로 저장"); await p.waitForSelector(".month"); check("계획 저장", (await p.textContent(".month")).includes("50만원")); check("올해 쌓은 환급액 표시", (await p.textContent(".refund-now")).includes("0원")); await shot("04_plan");
+    await p.click(".month-act >> text=계획대로 넣었음"); await p.waitForSelector(".month-say >> text=계획 완료");
+    const refund = await p.textContent(".refund-now b"); check("한 번 눌러 넣었음 기록, 환급액 증가", refund === "33,000원", refund); await shot("04_plan_done");
+    await p.click(".month-act >> text=금액이 다름"); await p.locator(".month-edit input").first().fill("100000"); await p.click("text=이 금액으로 저장"); await p.waitForSelector(".month-say b:text-is('10만원')"); check("넣은 금액 고치기", (await p.textContent(".refund-now b")) === "16,500원");
+    await p.click(".month-act >> text=표시 지우기"); await p.waitForSelector(".month-say b:text-is('50만원')"); check("넣었음 표시 지우기", (await p.textContent(".refund-now b")) === "0원");
+    const dots = p.locator(".month-dots button"); await dots.nth(10).click(); await p.click(".month-act >> text=계획대로 넣었음"); await p.waitForSelector(".month-say >> text=계획 완료"); check("지난달도 표시", (await dots.nth(10).getAttribute("class")).includes("on"));
+    await go("/plan"); await p.waitForSelector(".month"); check("표시 유지", (await p.locator(".month-dots button").nth(10).getAttribute("class")).includes("on")); check("계획 유지", (await p.locator(".calc-row strong").first().textContent()) === "20만원");
+  });
 
   // ---------- 계좌, 거래 ----------
   await step("계좌 만들기", async () => {
@@ -170,8 +185,8 @@ async function run() {
     await p.click("details button:text-is('저장')"); await p.waitForSelector("text=저장 완료"); check("CSV 저장", true);
   });
   await step("한눈에 보기", async () => {
-    await go("/"); await p.waitForSelector(".pg table", { timeout: 120000 });
-    const t = await p.textContent(".pg"); check("보유 종목 요약", ["삼성전자", "정기예금"].every((x) => t.includes(x)));
+    await go("/"); await p.waitForSelector(".home-total", { timeout: 120000 });
+    const t = await p.textContent(".home"); check("홈에 이번 달 적립", await p.locator(".month").count() === 1); check("보유 종목 요약", ["삼성전자", "정기예금"].every((x) => t.includes(x)));
     await p.click("text=오늘 요약 기록"); await p.waitForSelector(".ok"); check("요약 저장", true); await shot("05_home");
   });
 
@@ -204,35 +219,34 @@ async function run() {
     const rows = await p.locator(".wtable tbody tr").count(); check("추천 묶음 담기", rows >= 3, String(rows));
     await p.waitForFunction(() => !document.body.textContent.includes("불러오는 중"), null, { timeout: 180000 });
     check("시세 표시", await p.locator(".wtable td.strong").first().textContent().then((t) => /\d/.test(t)));
-    await p.locator("button.calc").first().click(); await p.waitForSelector(".an-head", { timeout: 120000 }); check("종목 분석 열기", true); await shot("09_watch");
+    await p.locator("button.calc").first().click(); await p.waitForSelector("tr.calc-row .ez", { timeout: 120000 }); check("적정가 열기", true); await shot("09_watch"); await p.click("text=자세한 계산과 내 판단 기록"); await p.waitForSelector(".an-head", { timeout: 120000 }); check("자세한 계산", true);
     await p.click(".wtabs .plus"); await p.waitForSelector(".wtabs button:has-text('테스트 묶음')"); check("새 묶음", true);
     await pickAsset(main(), "엔비디아", "NVDA"); await p.waitForSelector(".wtable >> text=NVDA", { timeout: 90000 }); check("묶음에 종목 추가", true);
     await p.click("text=목록 붙여넣기로 가져오기"); await p.fill(".paste textarea", "붙여넣기\n테슬라\n아주 이름이 길고 검색되지 않는 비상장 회사 이름 테스트 주식회사 본점"); await p.click("text=종목 찾기");
     await p.waitForSelector(".paste tbody tr", { timeout: 90000 }); await p.click(".paste button:has-text('담기')"); await p.waitForSelector(".wtabs button:has-text('붙여넣기 2')", { timeout: 90000 }); check("목록 붙여넣기 (긴 이름 포함)", true);
   });
   await step("시세 차트", async () => {
-    await go("/market"); await pickAsset(main(), "비트코인", "KRW-BTC"); await p.waitForFunction(() => document.querySelector("main table.stats")?.textContent.includes("KRW-BTC"), null, { timeout: 60000 }); check("코인 차트", true);
+    await go("/market"); await pickAsset(main(), "비트코인", "KRW-BTC"); await p.waitForFunction(() => document.querySelector("main .quote")?.textContent.includes("KRW-BTC"), null, { timeout: 60000 }); check("코인 차트", true);
   });
 
   // ---------- 분석 ----------
-  await step("백테스트", async () => {
-    await go("/backtest"); await p.click("button:text-is('실행')"); await p.waitForSelector(".pg-lead", { timeout: 240000 }); check("자산배분 백테스트", true); await shot("10_backtest");
-    await p.click("text=기록에 저장"); await p.waitForSelector(".ok"); check("백테스트 기록 저장", true);
-    await p.click(".seg >> text=그때 샀다면"); await p.click("button:text-is('실행')"); await p.waitForSelector(".pg-lead:has-text('샀다면')", { timeout: 120000 }); check("그때 샀다면", true);
-    await p.click(".seg >> text=단일 종목 이동평균"); await p.click("button:text-is('실행')"); await p.waitForSelector("th:text-is('단순 보유')", { timeout: 90000 }); check("단일 종목", true);
-  });
-  await step("가치평가", async () => {
-    await go("/valuation"); await pickAsset(main(), "애플", "AAPL"); await p.click("button:text-is('분석')"); await p.waitForSelector(".pg-lead", { timeout: 180000 }); check("가치평가", true); await shot("11_valuation");
-    await pickAsset(main(), "QQQ", "QQQ"); check("ETF 는 안내", (await main().textContent()).includes("개별 주식만"));
+  await step("적정주가 확인", async () => {
+    await go("/valuation"); await pickAsset(main(), "애플", "AAPL"); await p.waitForSelector(".ez-range", { timeout: 120000 }); check("적정주가 판단", /평소/.test(await p.textContent(".ez-title"))); await shot("11_valuation");
+    await pickAsset(main(), "QQQ", "QQQ"); await p.waitForSelector("text=판단하기 어려운 종목", { timeout: 60000 }); check("ETF 는 안내", true);
   });
   await step("예측 검증", async () => {
     await go("/forecast"); await p.click("text=검증 실행"); await p.waitForSelector(".pg-lead", { timeout: 300000 }); check("예측 검증", true); await shot("12_forecast");
   });
 
   // ---------- 휴대폰 ----------
+  await step("휴대폰 로그인 전 화면", async () => {
+    const c2 = await br.newContext({ viewport: { width: 390, height: 800 }, locale: "ko-KR" }), m = await c2.newPage();
+    for (const u of ["/signup", "/login", "/forgot"]) { await m.goto(B + u); await m.waitForSelector(".login-card"); const over = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); check(`휴대폰 ${u} 가로 넘침 없음`, over <= 0, `${over}px`); }
+    await c2.close();
+  });
   await step("휴대폰 화면", async () => {
     const m = await ctx.newPage(); watchPage(m); await m.setViewportSize({ width: 390, height: 800 });
-    for (const u of ["/intro", "/try", "/", "/portfolio", "/tax", "/records", "/watch", "/market", "/backtest", "/valuation", "/forecast", "/leaders", "/account", "/terms", "/privacy"]) {
+    for (const u of ["/intro", "/try",  "/", "/portfolio", "/tax", "/records", "/watch", "/market", "/valuation", "/plan", "/learn", "/account", "/terms", "/privacy"]) {
       await m.goto(B + u); await m.waitForLoadState("networkidle", { timeout: 60000 }).catch(() => {});
       const over = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       check(`휴대폰 ${u} 가로 넘침 없음`, over <= 0, `${over}px`); await shot(`m_${u.slice(1) || "home"}`, m);

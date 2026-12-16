@@ -1,29 +1,11 @@
 from datetime import date
 
-import numpy as np
-import pandas as pd
 import pytest
 
 from laughtale.db.models import Transaction
-from laughtale.modules.backtest.engine import buy_and_hold, run_backtest, sma_cross
 from laughtale.modules.portfolio.service import build_positions
 from laughtale.modules.tax.engine import overseas_capital_gains_tax, pension_tax_credit
 from laughtale.modules.valuation.dcf import dcf
-
-
-def test_buy_and_hold_matches_price():
-    close = pd.Series([100, 110, 121, 133.1], index=pd.date_range("2024-01-01", periods=4))
-    r = run_backtest(close, buy_and_hold(), fee_rate=0)
-    # 첫날 종가 신호 → 첫날 종가에 진입한 것과 같음 (다음 봉 수익부터 반영)
-    assert r.equity.iloc[-1] == pytest.approx(1.331)
-
-
-def test_sma_no_lookahead():
-    rng = np.random.default_rng(0)
-    close = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.01, 300))),
-                      index=pd.date_range("2023-01-01", periods=300))
-    r = run_backtest(close, sma_cross(5, 20))
-    assert -1 <= r.mdd <= 0 and r.trades > 0
 
 
 def test_portfolio_avg_cost_krw():

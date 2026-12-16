@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
 
 from laughtale.api.main import app
-from laughtale.api.routers import auth, public
+from laughtale.api.routers import auth
 from laughtale.auth.security import hash_password
 from laughtale.core.types import Bar
 from laughtale.data import prices
@@ -96,32 +96,6 @@ def test_delete_account_removes_manual_assets(client):
     assert c.post("/api/auth/delete", json={"password": PW}).status_code == 204
     with SessionLocal() as db:
         assert not db.scalars(select(Asset).where(Asset.owner_id == uid)).all()
-
-
-def test_public_whatif(client, monkeypatch):
-    public._HITS.clear()
-    public._CACHE.clear()
-    calls = []
-
-    def fake(db, keys, buy_date, amount, base):
-        calls.append(keys)
-        return {"buy_date": buy_date.isoformat(), "amount": amount, "base": base, "total_in": amount, "total_now": amount * 2,
-                "notes": [], "series": [], "rows": [{
-                    "key": keys[0], "name": "S&P500", "currency": "USD", "bought": buy_date.isoformat(), "value": amount * 2,
-                    "return": 1.0, "local_return": 0.8, "fx_effect": 0.1, "cagr": 0.1, "mdd": -0.1, "from_peak": 0.0, "years": 5}]}
-
-    monkeypatch.setattr(public, "whatif", fake)
-    anon = TestClient(app)
-    body = {"keys": ["yahoo:SPY"], "buy_date": "2020-03-23", "amount": 1_000_000}
-    assert "yahoo:SPY" in {o["key"] for o in anon.get("/api/public/whatif/options").json()}
-    r = anon.post("/api/public/whatif", json=body)
-    assert r.status_code == 200 and r.json()["page"]["title"] == "그때 샀다면"
-    anon.post("/api/public/whatif", json=body)
-    assert len(calls) == 1  # 같은 조건은 다시 계산하지 않음
-    for bad in ({"keys": ["yahoo:XYZ"]}, {"buy_date": date.today().isoformat()}, {"buy_date": "1990-01-01"}, {"amount": 1}):
-        assert anon.post("/api/public/whatif", json={**body, **bad}).status_code == 422, bad
-    codes = [anon.post("/api/public/whatif", json={**body, "amount": 20_000 + i}).status_code for i in range(public.MAX_HITS)]
-    assert codes[0] == 200 and codes[-1] == 429
 
 
 class FakeProvider:

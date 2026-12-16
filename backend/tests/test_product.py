@@ -116,18 +116,18 @@ def test_plans(box, monkeypatch):
     c, r = join("plan1")
     info = TestClient(app).get("/api/plans").json()
     assert (info["monthly"], info["yearly"], info["enforced"]) == (5900, 59000, False)
-    assert c.get("/api/backtest/presets").status_code == 200  # 지금은 모두 열림
+    assert c.get("/api/tax/rules").status_code == 200  # 지금은 모두 열림
     monkeypatch.setattr(get_settings(), "enforce_plans", True)
-    paid = ["/api/backtest/presets", "/api/tax/rules", "/api/forecast/models", "/api/watch/items/1/analysis"]
+    paid = ["/api/tax/rules", "/api/valuation/easy?provider=krx&symbol=005930", "/api/forecast/models", "/api/watch/items/1/analysis"]
     assert [c.get(p).status_code for p in paid] == [402] * 4
     pension = {"pension_savings": 1, "irp": 1, "gross_salary": 1}
     assert c.post("/api/tax/pension-credit", json=pension).status_code == 402
     assert c.get("/api/accounts").status_code == 200
-    assert TestClient(app).get("/api/backtest/presets").status_code == 401
+    assert TestClient(app).get("/api/tax/rules").status_code == 401
     with SessionLocal() as db:
         db.get(User, r.json()["id"]).plan = "pro"
         db.commit()
-    assert c.get("/api/backtest/presets").status_code == 200
+    assert c.get("/api/tax/rules").status_code == 200
 
 
 def test_plan_expiry():
