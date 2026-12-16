@@ -10,3 +10,5 @@ dist/
 .vscode/
 .idea/
 web/e2e/out/
+# 진단 캡처는 용량이 커서 PC 에만 보관 (docs/audit/capture.mjs 로 다시 찍음)
+docs/audit/*/*.png
