@@ -38,7 +38,7 @@ export default function Portfolio() {
   return (
     <section>
       <h2>계좌, 거래</h2>
-      <p className="muted">계좌를 만들고 거래를 넣으면 <Link to="/">한눈에 보기</Link> 가 자동으로 계산됨</p>
+      <p className="muted">계좌를 만들고 거래를 넣으면 <Link to="/">홈</Link>이 자동으로 계산됨</p>
       {error && <div className="error">{error}</div>}
       <Accounts accounts={accounts} onChange={reload} onError={setError} />
       {accounts.length > 0 && (
@@ -199,7 +199,7 @@ function AddTx({ accounts, onAdded, editing, onCancel }: { accounts: Account[]; 
             </tbody>
           </table>
           {error && <div className="error">{error}</div>}
-          {done && <p className="ok">{done}. 이어서 입력하거나 <Link to="/">한눈에 보기</Link></p>}
+          {done && <p className="ok">{done}. 이어서 입력하거나 <Link to="/">홈에서 보기</Link></p>}
           <div className="toolbar">
             <button>{editing ? "수정 저장" : "거래 저장"}</button>
             {editing && <button type="button" className="ghost" onClick={onCancel}>취소</button>}
@@ -275,7 +275,7 @@ function TxTable({ txs, onChange, onError, onEdit }: { txs: Tx[]; onChange: () =
               <td className="num">{t.quantity ? num(t.quantity) : ""}</td>
               <td className="num">{t.price ? `${num(t.price)} ${t.asset.currency}` : ""}</td>
               <td className="num">{t.kind === "dividend" || t.kind === "interest" ? `${num(t.amount)} ${t.asset.currency}` : t.quantity ? num(t.quantity * t.price) : ""}</td>
-              <td className="num muted">{t.asset.currency === "KRW" ? "" : num(t.fx_rate)}</td>
+              <td className="num muted">{t.asset.currency === "KRW" ? "" : num(Math.round(t.fx_rate * 100) / 100)}</td>
               <td className="muted wrap">{t.memo}</td>
               <td className="nowrap"><button className="link" onClick={() => onEdit(t)}>수정</button> <button className="link danger" onClick={() => remove(t)}>삭제</button></td>
             </tr>

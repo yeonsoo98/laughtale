@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { LogoMark } from "../components/Icon";
 
 const ID_RULE = /^[A-Za-z0-9_.-]{3,32}$/;
 
@@ -35,6 +36,7 @@ export default function Signup() {
 
   return (
     <div className="login-wrap">
+      <Link to="/intro" className="logo"><LogoMark size={32} />laughtale</Link>
       <form className="login-card" onSubmit={submit}>
         <h1>가입</h1>
         <p className="muted">laughtale 계정 만들기</p>

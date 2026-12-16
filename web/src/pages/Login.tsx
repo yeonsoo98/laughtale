@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { LogoMark } from "../components/Icon";
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -33,9 +34,9 @@ export default function Login() {
 
   return (
     <div className="login-wrap">
+      <Link to="/intro" className="logo"><LogoMark size={32} />laughtale</Link>
       <form className="login-card" onSubmit={submit}>
-        <h1><Link to="/intro">laughtale</Link></h1>
-        <p className="muted">개인 자산 관리 및 분석</p>
+        <h1>로그인</h1>
         <label>아이디
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
         </label>

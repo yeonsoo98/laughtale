@@ -79,19 +79,16 @@ export default function Market() {
         </div>
         {loading && <span className="muted">불러오는 중</span>}
       </div>
-      {stats && (
-        <table className="stats">
-          <thead><tr><th>현재가</th><th>전일 대비</th><th>기간 수익률</th><th>데이터</th></tr></thead>
-          <tbody><tr>
-            <td>{stats.last.toLocaleString(undefined, { maximumFractionDigits: 2 })}</td>
-            <td className={stats.day >= 0 ? "up" : "down"}>{stats.day.toFixed(2)}%</td>
-            <td className={stats.period >= 0 ? "up" : "down"}>{stats.period.toFixed(2)}%</td>
-            <td className="muted">{asset.provider} / {asset.symbol} / {bars.length}일</td>
-          </tr></tbody>
-        </table>
-      )}
       {error && <div className="error">{error}</div>}
-      <div className="panel"><CandleChart bars={bars} /></div>
+      <div className="panel">
+        {stats && (
+          <div className="quote">
+            <div><h3>{asset.label}<span>{asset.symbol}</span></h3><div className="last">{stats.last.toLocaleString(undefined, { maximumFractionDigits: 2 })}</div></div>
+            {([["전일 대비", stats.day], ["기간 수익률", stats.period]] as const).map(([l, v]) => <dl key={l}><dt>{l}</dt><dd className={v >= 0 ? "up" : "down"}>{v > 0 ? "+" : ""}{v.toFixed(2)}%</dd></dl>)}
+          </div>
+        )}
+        <CandleChart bars={bars} height={440} />
+      </div>
     </section>
   );
 }

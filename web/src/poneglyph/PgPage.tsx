@@ -16,11 +16,13 @@ export function PgPage({ page, actions, onRowClick }: { page: Page; actions?: Re
         </div>
         {actions && <div className="pg-actions">{actions}</div>}
       </header>
-      <Lead page={page} />
-      {page.empty && <p className="pg-empty">{page.empty}</p>}
-      {page.insights.length > 0 && (
-        <ul className="pg-insights">{page.insights.map((s, i) => <li key={i}>{s}</li>)}</ul>
-      )}
+      <div className="pg-top">
+        <Lead page={page} />
+        {page.empty && <p className="pg-empty">{page.empty}</p>}
+        {page.insights.length > 0 && (
+          <ul className="pg-insights">{page.insights.map((s, i) => <li key={i}>{s}</li>)}</ul>
+        )}
+      </div>
       {page.table && <PgTable t={page.table} onRowClick={onRowClick} />}
       {page.charts.length > 0 && (
         <div className="pg-charts">{page.charts.map((c, i) => <PgChart key={i} c={c} />)}</div>
@@ -100,7 +102,7 @@ function PgChart({ c }: { c: Chart }) {
       <h3>{c.title}</h3>
       {c.note && <p className="muted">{c.note}</p>}
       {c.kind === "hbar" ? <HBar c={c} /> :
-       c.kind === "line" ? <><LineLegend lines={lines} /><LineChart height={260} series={lines} /></> :
+       c.kind === "line" ? <><LineLegend lines={lines} /><LineChart height={290} series={lines} /></> :
        c.kind === "heatmap" ? <Heatmap c={c} /> :
        <p className="muted">{c.kind} 차트는 아직 렌더러에 없음</p>}
     </section>
@@ -128,7 +130,8 @@ function HBar({ c }: { c: Chart }) {
   );
 }
 
-const PALETTE = ["#1e293b", "#94a3b8", "#12a594", "#f76b15", "#8e4ec6", "#64748b"];
+/** 시리즈 색. 빨강과 파랑은 등락 전용이라 쓰지 않음 */
+export const SERIES = ["#0a6b4f", "#a3abb6", "#e09f1f", "#7a5cc0", "#25a5b5", "#4a5462"];
 
 function LineLegend({ lines }: { lines: { name: string; color: string }[] }) {
   return (
@@ -137,9 +140,9 @@ function LineLegend({ lines }: { lines: { name: string; color: string }[] }) {
     </p>
   );
 }
-function lineSeries(c: Chart) {
+export function lineSeries(c: Chart) {
   const names = [...new Set(c.data.map((d) => d.series as string))];
-  return names.map((n, i) => ({ name: n, color: PALETTE[i % PALETTE.length], points: c.data.filter((d) => d.series === n).map((d) => ({ date: d.date, value: d.value })) }));
+  return names.map((n, i) => ({ name: n, color: SERIES[i % SERIES.length], points: c.data.filter((d) => d.series === n).map((d) => ({ date: d.date, value: d.value })) }));
 }
 
 /** 행 x 열 값 표. ref(기준값)보다 크면 빨강, 작으면 파랑, 차이가 클수록 진하게. 실제 표라 값 복사, 수정이 쉬움 */
@@ -153,7 +156,7 @@ function Heatmap({ c }: { c: Chart }) {
   const bg = (v: number | null | undefined) => {
     if (typeof v !== "number") return undefined;
     const t = Math.min(1, Math.abs(v - ref) / span) * 0.55;
-    return v >= ref ? `rgba(229, 72, 77, ${t})` : `rgba(62, 99, 221, ${t})`;
+    return v >= ref ? `rgba(224, 57, 62, ${t})` : `rgba(43, 98, 221, ${t})`;
   };
   const mid = (xs: string[]) => xs[Math.floor(xs.length / 2)];
   return (

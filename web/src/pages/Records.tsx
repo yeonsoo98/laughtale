@@ -42,7 +42,7 @@ export default function Records() {
       <div className="row-between">
         <div>
           <h2>기록</h2>
-          <p className="muted">판단과 이유를 남기고, 다시 볼 날에 복기. 모든 기록은 데이터로 저장되어 에이전트가 읽고 분석 가능</p>
+          <p className="muted">왜 샀는지 적어 두고, 정한 날에 다시 보기. 언제든 파일로 내보내기 가능</p>
         </div>
         <button className="ghost" onClick={exportAll}>전체 기록 내보내기 (JSON)</button>
       </div>

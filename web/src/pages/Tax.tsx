@@ -59,7 +59,7 @@ export default function Tax() {
       <div className="row-between">
         <div>
           <h2>절세</h2>
-          <p className="muted">거래 원장과 계좌 정보로 올해 세금과 남은 절세 여유를 점검. 세법 수치는 아래 기준표에 출처 표시</p>
+          <p className="muted">올해 낼 세금과 남은 혜택. 12월 31일이 지나면 사라지는 것부터 확인</p>
         </div>
         <div className="seg">
           {[thisYear - 1, thisYear, thisYear + 1].map((y) => <button key={y} className={y === year ? "on" : ""} onClick={() => setYear(y)}>{y}년</button>)}

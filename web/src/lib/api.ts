@@ -60,5 +60,5 @@ export type Me = {
 };
 export type Plans = {
   monthly: number; yearly: number; enforced: boolean;
-  features: { key: string; label: string; detail: string; pro: boolean }[];
+  features: { key: string; group: string; label: string; detail: string; pro: boolean }[];
 };

@@ -1,0 +1,59 @@
+/* 계좌 기준 한눈에, 무료와 유료 */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rb p { margin: 0; } .rb small { font-weight: 450; color: var(--muted); font-size: 13px; }
+.rb-map { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 6px 0; margin: 0 -6px; width: calc(100% + 12px); text-align: center; font-variant-numeric: tabular-nums; }
+.rb-map caption { text-align: left; color: var(--muted); font-size: 14px; padding: 0 6px 10px; }
+.rb-map th, .rb-map td { padding: 0; font-weight: 400; }
+.rb-map thead button { width: 100%; height: 46px; padding: 0 4px; background: var(--fill); border-color: transparent; color: var(--text-2); border-radius: 12px; font-size: 15px; font-weight: 600; white-space: nowrap; letter-spacing: -.03em; }
+.rb-map thead button:hover:not(:disabled) { background: #e7e9ed; border-color: transparent; }
+.rb-map thead .on button, .rb-map thead .on button:hover:not(:disabled) { background: var(--text); color: #fff; }
+.rb-name th { text-align: left; padding: 26px 0 9px; font-weight: 650; font-size: 15px; } .rb-name small { margin-left: 8px; }
+.rb-bars td { vertical-align: bottom; height: 142px; } .rb-bars b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.03em; color: var(--muted); padding-bottom: 6px; } .rb-bars i { display: block; background: #cfe6db; border-radius: 10px 10px 4px 4px; transition: background .15s; }
+.rb-bars .on i { background: var(--accent); } .rb-bars .on b { color: var(--accent-2); font-size: 21px; font-weight: 750; }
+.rb-val td { height: 42px; background: var(--fill); border-radius: 10px; color: var(--muted); font-size: 15px; } .rb-val .on { background: var(--accent-soft); color: var(--accent-2); font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.rb-run span { display: grid; place-items: center; height: 42px; border-radius: 10px; background: var(--fill); color: var(--muted); font-weight: 600; } .rb-run .on span { background: var(--accent-soft); color: var(--accent-2); font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.rb-say { background: var(--deep); color: #dfeae5; border-radius: 20px; padding: 26px 30px; margin: 30px 0 44px; } .rb-say p { font-size: 20px; line-height: 1.6; letter-spacing: -.02em; } .rb-say p small { display: block; color: #9db5ab; font-size: 14px; } .rb-say b { color: #8fe0bf; font-weight: 700; } .rb .rb-say .muted { color: #a9bfb6; font-size: 15px; margin-top: 8px; letter-spacing: 0; } .rb-say .btn { margin-top: 18px; background: #8fe0bf; border-color: #8fe0bf; color: #06261c; }
+.rb-head, .rb-row > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; }
+.rb-head { border-bottom: 2px solid var(--text); padding-bottom: 14px; } .rb-head b { display: block; font-size: 23px; letter-spacing: -.035em; line-height: 1.3; } .rb-head span { color: var(--muted); }
+.rb-row { border-bottom: 1px solid var(--line); padding: 18px 0 22px; } .rb-row:last-child { border-bottom: none; } .rb-row h4 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); letter-spacing: 0; } .rb-row h4 small { margin-left: 8px; font-size: 13px; }
+.rb-row > div > div { color: var(--text-2); } .rb-row b { color: var(--text); font-weight: 650; } .rb-row strong { display: block; font-size: 28px; letter-spacing: -.04em; line-height: 1.35; color: var(--accent-2); font-weight: 750; }
+.rb-track { display: block; position: relative; height: 16px; margin-bottom: 10px; } .rb-track u, .rb-track s { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; } .rb-track u { background: #cfe6db; } .rb-track s { background: var(--accent); }
+.rb-wait { display: block; position: relative; height: 16px; margin: 0 8px 10px 0; } .rb-wait::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: var(--line-2); } .rb-wait u { position: absolute; left: 0; top: 5px; height: 6px; border-radius: 3px; background: #a3abb6; } .rb-wait s { position: absolute; top: 0; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; border: 4px solid var(--accent); }
+.rb-pending { font-style: normal; font-size: 12px; font-weight: 600; color: #7a4b07; background: #fdf3dc; border-radius: 6px; padding: 2px 7px; margin-left: 6px; white-space: nowrap; }
+.rb .hint { margin-top: 18px; line-height: 1.7; }
+.lp-rules { padding-top: 112px; padding-bottom: 104px; } .lp-rules h2 + p { font-size: 18px; color: var(--text-2); margin: 16px 0 38px; max-width: 38em; }
+
+.pt { max-width: 920px; margin: 40px auto 0; background: #fff; border-radius: 24px; overflow: hidden; box-shadow: var(--shadow); }
+.pt table { width: 100%; border-collapse: collapse; } .pt th, .pt td { padding: 15px 26px; text-align: center; font-weight: 400; } .pt tbody th { text-align: left; font-weight: 600; } .pt small { display: block; color: var(--muted); font-size: 14px; font-weight: 400; }
+.pt thead > tr > * { padding-top: 30px; padding-bottom: 24px; width: 24%; font-weight: 600; } .pt thead td { width: auto; } .pt thead b { display: block; font-size: 25px; font-weight: 750; letter-spacing: -.04em; white-space: nowrap; }
+.pt .pro { background: var(--accent-soft); } .pt .pro small { color: var(--accent-2); } .pt thead .pro { background: var(--accent); color: #d9efe5; } .pt thead .pro b { color: #fff; } .pt thead .pro small { color: #d9efe5; }
+.pt-group th { padding-top: 24px; padding-bottom: 4px; color: var(--accent-2); font-size: 14px; } .pt tbody tr:not(.pt-group) + tr > * { border-top: 1px solid var(--line); } .pt tbody tr + tr > .pro { border-color: #cfe4da !important; }
+.pt-yes { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-2); } .pt .pro .pt-yes { background: var(--accent); color: #fff; } .pt-yes svg { width: 17px; height: 17px; } .pt-no { display: inline-block; width: 14px; height: 2px; background: var(--line-2); vertical-align: middle; }
+.pt tfoot td { border-top: 1px solid var(--line-2); padding-top: 18px; padding-bottom: 22px; font-weight: 600; }
+.pt-worth { max-width: 920px; margin: 18px auto 0; background: #fff; border-radius: 24px; padding: 30px 34px; box-shadow: var(--shadow); } .pt-worth h3 { font-size: 20px; margin: 0; } .pt-worth p { margin: 2px 0 0; color: var(--text-2); } .lp-price .pt-worth .muted { text-align: left; margin-top: 18px; }
+.pt-worth dl { margin: 20px 0 0; display: grid; gap: 14px; } .pt-worth dl > div { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 16px; } .pt-worth dd { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) 104px; align-items: center; gap: 14px; } .pt-worth i { display: block; height: 26px; min-width: 4px; border-radius: 7px; background: var(--accent); } .pt-worth i.fee { background: #8b95a2; } .pt-worth dd b { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.calc-bands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .calc-bands button { height: 42px; padding: 0 6px; font-size: 14px; background: #fff; border-color: var(--line-2); color: var(--text-2); white-space: nowrap; letter-spacing: -.03em; } .calc-bands button:hover:not(:disabled) { background: var(--fill); border-color: #b4bac3; } .calc-bands button.on, .calc-bands button.on:hover:not(:disabled) { background: var(--text); border-color: var(--text); color: #fff; }
+.calc-bands + .calc-salary { grid-template-columns: auto minmax(0, 1fr); align-items: center; margin-top: 10px; } .calc-bands + .calc-salary b { font-weight: 450; color: var(--muted); font-size: 14px; } .calc-bands + .calc-salary .amount input { width: 130px !important; height: 38px; }
+.calc-warn { color: #7a4b07; font-size: 14px; background: #fdf3dc; border-radius: 10px; padding: 9px 13px; margin-top: 8px !important; }
+.refund-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: end; background: var(--accent-soft); border-radius: 14px; padding: 16px 18px; margin: 20px 0 4px; } .refund-now p { margin: 0; } .refund-now b { font-size: 26px; letter-spacing: -.04em; color: var(--accent-2); line-height: 1.3; font-variant-numeric: tabular-nums; } .refund-now small { display: block; color: var(--text-2); font-size: 14px; } .refund-now i { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: #fff; overflow: hidden; margin-top: 8px; } .refund-now u { display: block; height: 100%; background: var(--accent); }
+
+.rb-short { display: none; } .rb .hint summary { cursor: pointer; margin-top: 4px; }
+
+.month-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; } .month-act button:not(.link) { height: 46px; padding: 0 18px; display: inline-flex; align-items: center; gap: 8px; } .month-act svg { width: 18px; height: 18px; } .month-act .link { padding: 0 8px; height: 46px; }
+.month-edit { display: block; margin-top: 10px; } .refund-now .wide { grid-column: 1 / -1; margin-top: 6px; }
+.month-dots button { background: none; border: none; padding: 5px 0 4px; height: auto; min-width: 0; font-size: inherit; font-weight: 400; color: inherit; border-radius: 10px; display: block; } .month-dots button:hover:not(:disabled) { background: var(--fill); color: var(--text); } .month-dots button.sel, .month-dots button.sel:hover:not(:disabled) { background: var(--fill); color: var(--text); font-weight: 700; }
+
+@media (max-width: 820px) {
+  .month-act button:not(.link, .ghost) { flex: 1 1 100%; justify-content: center; }
+  .rb-long { display: none; } .rb-short { display: inline; }
+  .rb-map { border-spacing: 3px 0; margin: 0 -3px; width: calc(100% + 6px); } .rb-map thead button { font-size: 12px; height: 44px; border-radius: 9px; padding: 0 1px; letter-spacing: -.05em; } .rb-name small { display: block; margin: 0; } .rb-name th { padding-top: 22px; }
+  .rb-bars b { font-size: 13px; } .rb-bars .on b { font-size: 15px; } .rb-bars i { border-radius: 7px 7px 3px 3px; } .rb-val td { font-size: 13px; letter-spacing: -.04em; }
+  .rb-say { padding: 22px 20px; margin: 24px 0 36px; } .rb-say p { font-size: 17px; } .rb-say .btn { width: 100%; }
+  .rb-head, .rb-row > div { gap: 0 12px; } .rb-head b { font-size: 18px; } .rb-head span { font-size: 13px; } .rb-row > div > div { font-size: 13px; line-height: 1.55; } .rb-row strong { font-size: 20px; } .rb-track, .rb-wait { height: 12px; } .rb-wait::before { top: 5px; } .rb-wait u { top: 3px; } .rb-wait s { width: 12px; height: 12px; margin-left: -6px; border-width: 3px; }
+  .refund-now { grid-template-columns: minmax(0, 1fr); }
+  .lp-rules { padding-top: 76px; padding-bottom: 64px; }
+  .pt th, .pt td { padding: 13px 8px; } .pt tbody th { padding-left: 16px; } .pt thead > tr > * { padding: 20px 6px 16px; } .pt thead b { font-size: 17px; } .pt thead small { font-size: 12px; } .pt tfoot td { font-size: 13px; letter-spacing: -.04em; } .pt tfoot .pro { white-space: nowrap; } .pt small { font-size: 13px; }
+  .pt-worth { padding: 24px 18px; } .pt-worth dl > div { grid-template-columns: minmax(0, 1fr); gap: 5px; } .pt-worth dd { grid-template-columns: minmax(0, 1fr) 92px; }
+  .calc-bands button { font-size: 12.500px; height: 44px; padding: 0 2px; letter-spacing: -.05em; }
+}

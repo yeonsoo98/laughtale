@@ -1,0 +1,51 @@
+/* 로그인 전 화면 */
+.pub-nav { position: sticky; top: 0; z-index: 30; background: rgba(255, 255, 255, .9); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+.pub-nav > div { max-width: 1160px; margin: 0 auto; padding: 0 24px; height: 66px; display: flex; align-items: center; gap: 36px; }
+.pub-nav nav { display: flex; gap: 26px; } .pub-nav nav a, .pub-nav-end > a:not(.btn) { text-decoration: none; color: var(--text-2); font-weight: 550; }
+.pub-nav nav a:hover, .pub-nav-end > a:not(.btn):hover { color: var(--text); }
+.pub-nav-end { margin-left: auto; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
+a.btn.small { height: 38px; padding: 0 16px; font-size: 14px; }
+.public { max-width: 820px; margin: 0 auto; padding: 0 24px 24px; min-height: calc(100vh - 66px); display: flex; flex-direction: column; }
+.public.wide { max-width: 1080px; }
+.public-body { flex: 1; padding: 52px 0 24px; line-height: 1.7; }
+.public-body h1 { font-size: clamp(28px, 4.500vw, 40px); margin: 0 0 12px; letter-spacing: -.035em; }
+.public-body h3 { margin: 28px 0 4px; } .public-body p { margin: 0 0 10px; }
+.public-body .pg-lead, .public-body .pg-empty { margin: 0; }
+.intro-lead { font-size: 18px; color: var(--text-2); max-width: 36em; }
+.try-next { margin-top: 20px !important; padding: 18px 22px; border-radius: var(--r); background: var(--accent-soft); } .try-next a { color: var(--accent-2); font-weight: 700; }
+
+.lp { background: #fff; overflow-x: clip; }
+.lp-in { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+.lp h1, .lp h2 { letter-spacing: -.042em; line-height: 1.22; margin: 0; font-weight: 750; }
+.lp h2 { font-size: clamp(29px, 4.200vw, 44px); }
+.lp-hero { background: var(--deep); color: #fff; padding: 92px 0 0; text-align: center; position: relative; }
+.lp-hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 190px; background: #fff; }
+.lp-hero > div { position: relative; z-index: 1; }
+.lp-hero h1 { font-size: clamp(35px, 6.400vw, 68px); }
+.lp-hero h1 + p { font-size: clamp(17px, 2vw, 20px); color: #b9cbc4; margin: 22px auto 0; max-width: 34em; }
+.lp-calc { background: #fff; color: var(--text); border-radius: 26px; overflow: hidden; box-shadow: 0 0 0 1px rgba(18, 22, 27, .06), 0 40px 80px -24px rgba(6, 30, 23, .45); margin-top: 48px; }
+.lp-hero .calc .btn { background: var(--accent); border-color: var(--accent); color: #fff; } .lp-hero .calc .btn:hover { background: var(--accent-2); border-color: var(--accent-2); }
+.lp-sim { background: var(--bg); padding: 104px 0 84px; } .lp-sim h2 { text-align: center; } .lp-sim h2 + p { text-align: center; font-size: 18px; color: var(--text-2); margin: 16px auto 36px; max-width: 36em; } .lp-sim .card { border-radius: 26px; padding: 32px 34px; } .lp-more { color: var(--accent); font-weight: 600; text-underline-offset: 5px; }
+
+.lp-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 80px; align-items: center; padding-top: 72px; padding-bottom: 72px; }
+.lp-row > div > p { font-size: 18px; color: var(--text-2); margin: 20px 0 0; max-width: 27em; }
+.lp-row.flip > div:first-child { order: 2; }
+.pv-card { background: var(--accent-soft); border-radius: 26px; padding: 32px; } .pv-card .card { padding: 26px; } .lp-row .pv-card p:not(.month-say, .ez-say) { font-size: 14px; margin: 0; } .lp-row .pv-card .ez-say { font-size: 16px; margin: 0; } .lp-row .pv-card .month-say { font-size: 17px; margin: 4px 0 16px; color: var(--text); }
+.pv-card .month-bars { grid-template-columns: minmax(0, 1fr); } .pv-tag { display: inline-block; font-size: 13px; color: var(--accent-2); font-weight: 600; margin-bottom: 12px; } .pv-card .row-between a { display: none; }
+
+.lp-price { background: var(--bg); padding: 104px 0; margin-top: 72px; }
+.lp-price h2 { text-align: center; } .lp-open { text-align: center; color: var(--accent-2); font-weight: 600; font-size: 17px; margin: 14px 0 0; } .lp-price .muted { text-align: center; margin-top: 16px; }
+.lp-faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 64px; padding-top: 112px; padding-bottom: 112px; }
+.lp-faq details { border-bottom: 1px solid var(--line); } .lp-faq summary { cursor: pointer; padding: 21px 34px 21px 0; font-size: 18px; font-weight: 600; list-style: none; position: relative; } .lp-faq summary::-webkit-details-marker { display: none; } .lp-faq summary::after { content: ""; position: absolute; right: 8px; top: 29px; width: 9px; height: 9px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); } .lp-faq [open] > summary::after { transform: rotate(225deg); top: 34px; } .lp-faq details p { margin: 0 0 22px; color: var(--text-2); font-size: 16px; }
+.lp-end { background: var(--deep); color: #fff; } .lp-end > div { padding-top: 76px; padding-bottom: 76px; display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; } .lp-end .btn { background: #8fe0bf; border-color: #8fe0bf; color: #06261c; }
+.lp .legal-foot { margin-top: 0; border: none; padding: 34px 0 44px; }
+
+@media (max-width: 820px) {
+  .wide-only { display: none !important; }
+  .pub-nav > div { height: 58px; padding: 0 18px; gap: 18px; }
+  .lp-in, .public { padding-left: 18px; padding-right: 18px; } .public-body { padding-top: 32px; }
+  .lp-hero { padding-top: 60px; }   .lp-row, .lp-faq { grid-template-columns: minmax(0, 1fr); gap: 34px; padding-top: 72px; padding-bottom: 40px; } .lp-row.flip > div:first-child { order: 0; }
+  .pv-card { padding: 18px 14px; border-radius: 22px; } .pv-card .card { padding: 20px 16px; } .lp-calc { margin-top: 36px; border-radius: 22px; } .lp-order { padding-top: 76px; padding-bottom: 64px; } .lp-order a { grid-template-columns: 30px minmax(0, 1fr); padding: 18px 0; gap: 2px 8px; } .lp-order span { grid-column: 2; font-size: 16px; } .lp-order u { display: none; } .lp-order b { font-size: 20px; } .lp-sim { padding: 72px 0 56px; } .lp-sim .card { padding: 22px 18px; }
+  .lp-price { padding: 72px 0; margin-top: 40px; } table.plans th, table.plans td { padding: 14px 12px; } table.plans thead th { padding: 18px 12px; width: 30%; } table.plans thead b { font-size: 18px; } table.plans small { font-size: 13px; }
+  .yes svg { display: none; } .lp-end > div { padding-top: 52px; padding-bottom: 52px; }
+}

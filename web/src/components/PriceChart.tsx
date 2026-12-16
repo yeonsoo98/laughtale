@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
-  CandlestickSeries, ColorType, createChart, LineSeries,
+  AreaSeries, CandlestickSeries, ColorType, createChart, LineSeries,
   type IChartApi, type ISeriesApi, type UTCTimestamp,
 } from "lightweight-charts";
 import type { Bar } from "../lib/api";
@@ -11,10 +11,11 @@ function baseChart(el: HTMLElement, height: number): IChartApi {
   return createChart(el, {
     height,
     autoSize: true,
-    layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#475569" },
-    grid: { vertLines: { color: "#eef2f7" }, horzLines: { color: "#eef2f7" } },
+    layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#6a7380", fontFamily: getComputedStyle(document.documentElement).fontFamily, fontSize: 12, attributionLogo: false },
+    grid: { vertLines: { visible: false }, horzLines: { color: "#eef0f2" } },
+    handleScroll: { vertTouchDrag: false },
     rightPriceScale: { borderVisible: false },
-    timeScale: { borderVisible: false },
+    timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
     // 큰 값(원화 코인 등)은 정수 + 천 단위 구분, 작은 값은 소수 2자리
     localization: {
       priceFormatter: (v: number) =>
@@ -34,8 +35,8 @@ export function CandleChart({ bars, height = 380 }: { bars: Bar[]; height?: numb
     const c = baseChart(ref.current, height);
     // 한국식 색: 상승 빨강, 하락 파랑
     series.current = c.addSeries(CandlestickSeries, {
-      upColor: "#e5484d", borderUpColor: "#e5484d", wickUpColor: "#e5484d",
-      downColor: "#3e63dd", borderDownColor: "#3e63dd", wickDownColor: "#3e63dd",
+      upColor: "#e0393e", borderUpColor: "#e0393e", wickUpColor: "#e0393e",
+      downColor: "#2b62dd", borderDownColor: "#2b62dd", wickDownColor: "#2b62dd",
     });
     chart.current = c;
     return () => { c.remove(); chart.current = null; series.current = null; };
@@ -55,19 +56,30 @@ export type LinePoint = { date: string; value: number };
 type LineSpec = { name: string; color: string; points: LinePoint[] };
 
 /** 여러 선 비교 차트. 시리즈 구성이 바뀌면 차트를 다시 만든다. */
-export function LineChart({ series, height = 320 }: { series: LineSpec[]; height?: number }) {
+const short = (v: number) => {
+  const a = Math.abs(v);
+  if (a >= 1e8) return `${(v / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: 2 })}억`;
+  if (a >= 1e6) return `${Math.round(v / 1e4).toLocaleString("ko-KR")}만`;
+  return v.toLocaleString("ko-KR", { maximumFractionDigits: a >= 1000 ? 0 : 2 });
+};
+
+export function LineChart({ series, height = 320, area = false }: { series: LineSpec[]; height?: number; area?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!ref.current) return;
     const c = baseChart(ref.current, height);
-    for (const s of series) {
-      c.addSeries(LineSeries, { color: s.color, lineWidth: 2, title: s.name })
-        .setData(s.points.map((p) => ({ time: toTime(p.date), value: p.value })));
-    }
+    c.applyOptions({ localization: { priceFormatter: short } });
+    series.forEach((s, i) => {
+      const common = { lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: series.length < 4 };
+      (area && i === 0
+        ? c.addSeries(AreaSeries, { ...common, lineColor: s.color, topColor: `${s.color}33`, bottomColor: `${s.color}00` })
+        : c.addSeries(LineSeries, { ...common, color: s.color })
+      ).setData(s.points.map((p) => ({ time: toTime(p.date), value: p.value })));
+    });
     c.timeScale().fitContent();
     return () => c.remove();
-  }, [series, height]);
+  }, [series, height, area]);
 
   return <div ref={ref} className="chart" />;
 }

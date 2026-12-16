@@ -1,9 +1,11 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { usePersistentState } from "../lib/persist";
 import { AssetSearch } from "../components/AssetSearch";
 import { wonCompact, usdCompact } from "../poneglyph/format";
+import { Mono } from "../components/Icon";
+import { EasyValue } from "../components/EasyValue";
 import { PgPage } from "../poneglyph/PgPage";
 import type { Page } from "../poneglyph/types";
 import { help } from "../lib/glossary";
@@ -21,12 +23,12 @@ type Row = {
 type Board = { groups: { name: string; count: number }[]; group: string | null; rows: Row[] };
 
 const COLS: { key: string; label: string; def: boolean }[] = [
-  { key: "volume", label: "거래량", def: true }, { key: "value", label: "거래대금", def: false },
+  { key: "volume", label: "거래량", def: false }, { key: "value", label: "거래대금", def: false },
   { key: "high", label: "고가", def: false }, { key: "low", label: "저가", def: false },
-  { key: "market_cap", label: "시가총액", def: true }, { key: "m1", label: "1개월", def: false }, { key: "ytd", label: "올해", def: true },
-  { key: "from_high", label: "52주 고점 대비", def: false }, { key: "eps_ttm", label: "4분기 EPS", def: false },
-  { key: "per", label: "PER", def: true }, { key: "ev_ebitda", label: "EV/EBITDA", def: true }, { key: "eps_fwd", label: "예상 EPS", def: false },
-  { key: "fair", label: "적정주가", def: true }, { key: "upside", label: "상승여력", def: true }, { key: "memo", label: "메모", def: false },
+  { key: "market_cap", label: "시가총액", def: false }, { key: "m1", label: "1개월", def: false }, { key: "ytd", label: "올해", def: true },
+  { key: "from_high", label: "52주 고점 대비", def: true }, { key: "eps_ttm", label: "4분기 EPS", def: false },
+  { key: "per", label: "PER", def: true }, { key: "ev_ebitda", label: "EV/EBITDA", def: false }, { key: "eps_fwd", label: "예상 EPS", def: false },
+  { key: "fair", label: "적정주가", def: false }, { key: "upside", label: "상승여력", def: false }, { key: "memo", label: "메모", def: false },
 ];
 const DEFAULT_COLS = COLS.filter((c) => c.def).map((c) => c.key);
 const SORTS: [string, string][] = [["mine", "직접 설정한 순"], ["chg_desc", "등락률 높은 순"], ["chg_asc", "등락률 낮은 순"], ["cap", "시가총액 큰 순"],
@@ -126,7 +128,7 @@ export default function Watch() {
   return (
     <section className="watch">
       <h2>관심 종목</h2>
-      <p className="muted">묶음별로 한눈에. 종목 이름을 누르면 차트, '분석' 을 누르면 적정주가 범위, 배수 근거, 계산 풀이, 내 판단 기록</p>
+      <p className="muted">지켜볼 종목 모음. 이름을 누르면 차트, '적정가' 를 누르면 지금 가격이 평소보다 비싼지 확인</p>
 
       <ListingAlert onDone={() => load()} />
 
@@ -146,9 +148,6 @@ export default function Watch() {
 
       <div className="toolbar">
         <select value={sort} onChange={(e) => setSort(e.target.value)}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        <label title="적정주가 = 기준 PER x 이 EPS">적정주가 기준
-          <select value={basis} onChange={(e) => setBasis(e.target.value)}>{BASIS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        </label>
         {current && <AssetSearch clearOnPick width={300} placeholder={`'${current}' 에 종목 추가 (예: 엔비디아)`}
           onPick={(p) => act(() => api("/watch/items", { method: "POST", json: { group: current, provider: p.provider, symbol: p.symbol, name: p.label, asset_class: p.asset_class ?? "equity", currency: p.currency } }).then(() => setPending(pending.filter((x) => x !== current))))} />}
         <button className="ghost" onClick={() => load(true)} disabled={loading} title="EPS, 예상치를 지금 다시 받음 (평소엔 하루 한 번)">새로고침</button>
@@ -156,8 +155,7 @@ export default function Watch() {
         {loading && <span className="muted">불러오는 중 (처음엔 종목마다 받느라 느림)</span>}
       </div>
 
-      {rows.length > 0 && <div className="tblset">
-        <div className="tblset-head"><b>표 설정</b><button className="ghost small" onClick={() => setCols(DEFAULT_COLS)}>초기화</button></div>
+      {rows.length > 0 && <details className="tblset"><summary>표에 보일 항목 고르기</summary>
         <div className="tblset-opts">
           {COLS.map((c) => (
             <label key={c.key} title={help(c.label)}>
@@ -165,8 +163,12 @@ export default function Watch() {
               {c.label}
             </label>
           ))}
+          <label title="적정주가 = 기준 PER x 이 EPS">적정주가 기준
+          <select value={basis} onChange={(e) => setBasis(e.target.value)}>{BASIS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        </label>
+          <button className="ghost small" onClick={() => setCols(DEFAULT_COLS)}>초기화</button>
         </div>
-      </div>}
+      </details>}
 
       {edit && current && (
         <div className="toolbar">
@@ -194,7 +196,7 @@ export default function Watch() {
                   <tr className={open === r.id ? "opened" : ""}>
                     <td>
                       <button className="wname" onClick={() => { if (r.provider === "manual") return; localStorage.setItem("lt:market.asset", JSON.stringify({ provider: r.provider, symbol: r.symbol, label: r.name, group: "관심 종목" })); nav("/market"); }}>
-                        <span>{r.name}</span><small>{r.provider === "manual" ? "비상장" : r.symbol}</small>
+                        <Mono name={r.name} /><span><span>{r.name}</span><small>{r.provider === "manual" ? "비상장" : r.symbol}</small></span>
                       </button>
                     </td>
                     <td className="num strong">{r.price != null ? price(r.price, r.currency) : <span className="muted">{r.note || "-"}</span>}</td>
@@ -209,12 +211,12 @@ export default function Watch() {
                           <button className="link danger" onClick={() => act(() => api(`/watch/items/${r.id}`, { method: "DELETE" }))}>빼기</button>
                         </>
                       ) : r.provider !== "manual" ? (
-                        <button className="link calc" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? "닫기" : "분석"}</button>
+                        <button className="link calc" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? "닫기" : "적정가"}</button>
                       ) : r.memo ? <span className="muted" title={r.memo}>메모</span> : null}
                     </td>
                   </tr>
                   {open === r.id && (
-                    <tr className="calc-row"><td colSpan={4 + shown.length}><Analysis itemId={r.id} basis={basis} onSaved={() => load()} /></td></tr>
+                    <tr className="calc-row"><td colSpan={4 + shown.length}><EasyValue provider={r.provider} symbol={r.symbol} name={r.name} /><Deep><Analysis itemId={r.id} basis={basis} onSaved={() => load()} /></Deep></td></tr>
                   )}
                 </Fragment>
               ))}
@@ -231,6 +233,12 @@ export default function Watch() {
       {summary && <PgPage page={summary} />}
     </section>
   );
+}
+
+/** 자세한 계산은 눌렀을 때만 (처음 쓰는 사람에게는 어려움) */
+function Deep({ children }: { children: ReactNode }) {
+  const [on, setOn] = useState(false);
+  return on ? <>{children}</> : <button className="link ink" onClick={() => setOn(true)}>자세한 계산과 내 판단 기록</button>;
 }
 
 type Pack = { id: string; name: string; items: string[] };

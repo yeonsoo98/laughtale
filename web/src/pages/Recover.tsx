@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { LogoMark } from "../components/Icon";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : "처리 실패");
 
@@ -25,6 +26,7 @@ export function Forgot() {
   };
   return (
     <div className="login-wrap">
+      <Link to="/intro" className="logo"><LogoMark size={32} />laughtale</Link>
       <form className="login-card" onSubmit={submit}>
         <h1>비밀번호 찾기</h1>
         {sent ? <p className="ok">확인된 이메일이면 재설정 주소와 아이디를 발송. 30분 안에 열기</p> : (
@@ -58,6 +60,7 @@ export function Reset() {
   };
   return (
     <div className="login-wrap">
+      <Link to="/intro" className="logo"><LogoMark size={32} />laughtale</Link>
       <form className="login-card" onSubmit={submit}>
         <h1>새 비밀번호</h1>
         {done ? <p className="ok">변경 완료. 새 비밀번호로 로그인</p> : (
@@ -87,6 +90,7 @@ export function Verify() {
   }, [token, refresh]);
   return (
     <div className="login-wrap">
+      <Link to="/intro" className="logo"><LogoMark size={32} />laughtale</Link>
       <div className="login-card">
         <h1>이메일 확인</h1>
         {state === "wait" ? <p className="muted">확인 중</p> : state === "ok" ? <p className="ok">이메일 확인 완료</p> : <div className="error">{state}</div>}
