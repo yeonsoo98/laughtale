@@ -80,7 +80,9 @@ def backup(dest: str = typer.Option(None, help="저장 폴더 (기본 LT_BACKUP_
     from pathlib import Path
 
     from laughtale.db.backup import backup as run_backup
+    from laughtale.db.base import init_db
 
+    init_db()  # 코드만 새로 받은 예전 DB 도 최신 스키마로 맞춘 뒤 백업
     typer.echo(f"백업 완료: {run_backup(Path(dest) if dest else None, include_prices=prices)}")
 
 

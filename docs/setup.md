@@ -3,23 +3,36 @@
 회사 노트북, 개인 노트북, 개인 데스크탑 어디서든 같은 상태로 개발, 실행하기 위한 안내.
 사람과 에이전트(Claude Code) 모두 이 순서대로 진행.
 
-## 쓰기 쉽게 (화면 공통)
+## 바로 이어서 하기
 
-| 기능 | 위치 |
+| 상황 | 할 일 |
 |---|---|
-| 종목 검색 한 칸 (한글 이름, 띄어쓰기 무시, 국내 6자리 코드, 영문 티커) | `web/src/components/AssetSearch.tsx`, 내장 한글 목록 `backend/src/laughtale/data/aliases.py` |
-| 용어 풀이 (표 머리글, 입력 이름에 마우스) | `web/src/lib/glossary.ts` 에 추가하면 자동 |
-| 금액 입력 (쉼표, 1,000만원 표시) | `web/src/components/AmountInput.tsx` |
-| 마지막 입력 기억 (브라우저 저장) | `web/src/lib/persist.ts` usePersistentState |
-| 시작하기 안내 (관심 종목, 계좌, 거래 순서) | 한눈에 보기 화면 위쪽, 다 하면 사라짐 |
-| 분석 패널 (멀티플 근거, EV/EBITDA, 판단 기록) | `web/src/components/Analysis.tsx`, 계산 `modules/watch/multiples.py`, 채점 `modules/watch/notes.py` |
-| 관심 종목 표, 적정주가 계산 | `web/src/pages/Watch.tsx`, `backend/src/laughtale/modules/watch/board.py`, API `api/routers/watch.py` |
-| 휴대폰 화면 | `styles.css` 의 `@media (max-width: 820px)` |
+| 이 저장소를 이미 받아 둔 PC | 아래 A |
+| 처음 쓰는 PC | 2, 3, 4번 순서대로. 쓰던 데이터가 필요하면 4번의 계정 만들기는 건너뛰고 6번 |
 
-- 내장 목록 (`data/aliases.py` 한글 이름, `modules/watch/groups.py` 추천 묶음) 은 사람이 적은 고정 목록이라 상장, 티커 변경이 생기면 직접 고침. 시세, 실적, 검색 결과는 매번 Yahoo 에서 새로 받음
-- KRX 개별 종목 전체 목록(FinanceDataReader)은 현재 404 → 내장 목록 + DART 키가 있으면 DART 회사 목록으로 보완
+A. 이미 받아 둔 PC
 
-## 1. 지금 상태 (2026-12-15)
+```powershell
+cd laughtale
+git status                                        # 올리지 않은 변경이 있으면 먼저 정리
+git pull
+if (Test-Path var\laughtale.db) { Copy-Item var\laughtale.db var\laughtale_before.db }   # 서버를 끈 상태에서
+cd backend; python -m uv sync; cd ..
+cd web; npm install; cd ..
+.\scripts\dev.ps1
+```
+
+- DB 사본을 먼저 두는 이유: 서버를 켜면 DB 구조가 자동으로 0009 까지 올라가고 되돌릴 수 없음
+- 구조를 올린 DB 는 예전 코드에서 열지 않음. 모든 PC 의 코드를 같이 맞춤
+
+작업을 마칠 때
+
+1. 5번 테스트 통과 확인
+2. 달라진 상태와 할 일을 이 문서와 [roadmap.md](roadmap.md) 에 반영
+3. 커밋 후 push. 올리지 않은 코드는 다른 PC 에서 보이지 않음
+4. 관심 종목, 거래 같은 데이터도 옮기려면 6번 (git 으로는 옮겨지지 않음)
+
+## 1. 지금 상태 (2026-12-16)
 
 | 단계 | 내용 | 상태 |
 |---|---|---|
@@ -30,7 +43,25 @@
 | 3 | 백테스트 (자산배분 전략 5종, 프리셋 10개, 그때 샀다면, 단일 종목 이동평균) | 완료 |
 | 4 | 가치평가 (SEC, DART, Yahoo 재무, DCF, 역DCF, 민감도, PER 과거 범위, 비교) | 완료, DART 는 키 받아 실측 필요 |
 | 5 | 예측 검증 (피처, 워크포워드, 기준선 비교, 신호 전략 백테스트) | 완료 |
+| 제품화 | 소개와 요금, 이메일 계정, 탈퇴, 이용권 구분, 가입 없이 그때 샀다면 (`/try`), 브라우저 기능 테스트 | 화면과 기능 완료, 배포와 결제는 나중 |
 | 다음 | 주도주 찾기 | 메뉴와 연결 구조만 (알고리즘 정한 뒤 구현) |
+
+정해진 결정 (다시 묻지 않음)
+
+| 항목 | 결정 |
+|---|---|
+| 요금 | 월 5,900원, 연 59,000원, 요금제 하나 |
+| 순서 | 시스템 완성 → 제품화 → 배포 → 공개, 홍보 |
+| 시세 데이터 | 다 만들 때까지 무료 출처. 외부 공개 전에 상업 이용 가능한 출처로 교체 |
+| 무료 범위, 홍보 (유튜브, 쇼츠) | 나중에 결정. 그때까지 `LT_ENFORCE_PLANS=false` |
+| 주도주 알고리즘 | 연수님이 설명한 뒤 구현 |
+
+바로 할 수 있는 다음 일
+
+- CSV 로 처음 등록된 공용 종목 이름을 출처 이름으로 교체 (공개 전 필수)
+- 실제로 써 보며 불편한 점 정리, 백테스트에 세금 반영, 그때 샀다면의 매월 적립 비교
+- 개인 데스크탑에서만 확인 가능: Docker 와 PostgreSQL 실행, DART 실제 키, 증권사 모의투자 연동
+- 아직 확인 안 한 것: 실제 메일 발송, 실제 휴대폰 홈 화면 설치, ISA 손익 통산 법 조문
 
 제품화 상태와 공개 전 할 일은 [product-plan.md](product-plan.md), 다음 할 일 목록은 [roadmap.md](roadmap.md) 의 체크 안 된 항목.
 
@@ -87,6 +118,8 @@ cd ..
 
 - 브라우저: http://localhost:5173 , API 문서: http://localhost:8000/api/docs
 - DB 는 `var/laughtale.db`. 서버가 시작할 때 Alembic 으로 최신 스키마까지 자동 업그레이드 (현재 0009, 0009 는 되돌리기 불가라 올리기 전 백업 권장)
+- 위 명령이 `uv` 를 찾지 못한다고 하면 `python -m pip install uv` 를 먼저 실행
+- 개발 모드는 `.env` 없이도 실행됨
 - 처음 화면을 열면 시세, 재무를 외부에서 받아 캐시에 저장하느라 느림. 두 번째부터 빠름
 - 관심 종목 화면의 추천 묶음으로 관심 종목 한 번에 등록 (미국 기술주, 국내 대형주 5, 비상장, 자산군 대표)
 
@@ -106,15 +139,23 @@ npm run e2e                             # 실제 브라우저(Edge) 기능 테�
 
 ## 6. 데이터 옮기기 (PC 사이)
 
-코드는 git, 데이터(계좌, 거래, 기록)는 백업 파일로.
+코드는 git, 데이터(계정, 관심 종목, 계좌, 거래, 기록)는 백업 파일로. 두 PC 모두 먼저 `git pull` 로 같은 코드여야 함.
 
 ```powershell
+# 데이터가 있는 PC (예전 DB 면 최신 구조로 올린 뒤 백업하므로 var\laughtale.db 사본 먼저)
 cd backend
-python -m uv run laughtale backup                  # var/backups/laughtale-날짜.json.gz
-python -m uv run laughtale restore <백업 파일>      # 빈 DB 에만 복원, 스키마 버전이 같아야 함
+python -m uv run laughtale backup                  # 저장 위치가 화면에 표시됨, 기본 var/backups
+
+# 옮겨 갈 PC (가입이나 create-user 를 하기 전, 빈 DB 에만)
+cd backend
+python -m uv run laughtale restore <백업 파일>
 ```
 
-시세, 재무 캐시는 백업에 넣지 않음 (다시 받으면 됨). 시세까지 옮기려면 `backup --prices`.
+- 계정도 같이 옮겨짐 → 옮긴 뒤 원래 아이디와 비밀번호로 로그인
+- 이미 계정을 만든 PC 라면 서버를 끄고 `var\laughtale.db` 를 다른 이름으로 바꾼 뒤 복원
+- 양쪽 데이터를 합치는 기능은 없음. 한 PC 를 원본으로 정하고 사용
+- 백업 파일에는 개인 자산 정보가 있음 → USB 나 개인 클라우드로만 옮기고 git, 회사 Drive 에 올리지 않음
+- 시세 캐시는 빠져 있음 (다시 받으면 됨). 같이 옮기려면 `backup --prices`
 
 ## 7. 개인 데스크탑에 서버로 띄우기 (Docker)
 
@@ -152,3 +193,19 @@ docker compose exec api laughtale create-user <아이디> --admin
 - DART 재무는 실제 키로 아직 확인 안 함 (데스크탑에서 키 넣고 확인)
 - DCF 는 가정에 매우 민감. 금융사, 적자 기업은 계산 안 하거나 경고
 - 예측 검증 결과, 주요 지수에서 단순 기준선보다 나은 모델은 아직 없음 (화면이 그대로 보여 줌)
+
+## 10. 화면 공통 기능 위치
+
+| 기능 | 위치 |
+|---|---|
+| 종목 검색 한 칸 (한글 이름, 띄어쓰기 무시, 국내 6자리 코드, 영문 티커) | `web/src/components/AssetSearch.tsx`, 내장 한글 목록 `backend/src/laughtale/data/aliases.py` |
+| 용어 풀이 (표 머리글, 입력 이름에 마우스) | `web/src/lib/glossary.ts` 에 추가하면 자동 |
+| 금액 입력 (쉼표, 1,000만원 표시) | `web/src/components/AmountInput.tsx` |
+| 마지막 입력 기억 (브라우저 저장) | `web/src/lib/persist.ts` usePersistentState |
+| 시작하기 안내 (관심 종목, 계좌, 거래 순서) | 한눈에 보기 화면 위쪽, 다 하면 사라짐 |
+| 분석 패널 (멀티플 근거, EV/EBITDA, 판단 기록) | `web/src/components/Analysis.tsx`, 계산 `modules/watch/multiples.py`, 채점 `modules/watch/notes.py` |
+| 관심 종목 표, 적정주가 계산 | `web/src/pages/Watch.tsx`, `backend/src/laughtale/modules/watch/board.py`, API `api/routers/watch.py` |
+| 휴대폰 화면 | `styles.css` 의 `@media (max-width: 820px)` |
+
+- 내장 목록 (`data/aliases.py` 한글 이름, `modules/watch/groups.py` 추천 묶음) 은 사람이 적은 고정 목록이라 상장, 티커 변경이 생기면 직접 고침. 시세, 실적, 검색 결과는 매번 Yahoo 에서 새로 받음
+- KRX 개별 종목 전체 목록(FinanceDataReader)은 현재 404 → 내장 목록 + DART 키가 있으면 DART 회사 목록으로 보완

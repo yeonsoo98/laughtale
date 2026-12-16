@@ -2,7 +2,10 @@
 
 - 개인 프로젝트. 회사 업무 자료와 섞지 않음
 - 원칙 4가지(정리, 요약, 기록, 확장성)로 판단: docs/principles.md. 요약 화면은 Poneglyph 명세로: docs/poneglyph.md
-- 실행: `cd backend; uv sync; uv run pytest` / `cd web; npm run build`. 새 PC 설치와 현재 상태: docs/setup.md
+- 시작 전: docs/setup.md 를 먼저 읽음 (PC 맞추기, 현재 상태, 정해진 결정, 다음 할 일). 작업 전 `git pull`, 마친 뒤 문서 갱신과 push
+- 실행: `cd backend; python -m uv sync; python -m uv run pytest` / `cd web; npm install; npm run build; npm run e2e` (uv 가 PATH 에 없는 PC 가 있어 `python -m uv`)
+- DB 구조 변경은 Alembic 마이그레이션으로만. 사용자 데이터는 사본으로 먼저 확인
+- 주도주 알고리즘은 연수님이 설명하기 전까지 임의로 만들지 않음. 배포, 결제, 무료 범위도 정해지기 전에 먼저 진행하지 않음
 - 새 데이터원: `data/providers/` 에 `MarketDataProvider` 구현 → `data/registry.py` 등록 → `tests/test_providers_network.py` 에 케이스 추가
 - 새 증권사: `brokers/` 에 `BrokerAdapter` 구현 → `brokers/registry.py`
 - 새 기능 모듈: `modules/<이름>/` (core, data 만 import), API 는 `api/routers/`

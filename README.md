@@ -56,8 +56,8 @@ docs/      설계 문서
 ## 개발 모드 (Docker 없이)
 
 ```powershell
-pip install uv
-cd backend; uv sync; uv run laughtale create-user <아이디> --admin; cd ..
+python -m pip install uv
+cd backend; python -m uv sync; python -m uv run laughtale create-user <아이디> --admin; cd ..
 cd web; npm install; cd ..
 .\scripts\dev.ps1        # API :8000, 화면 :5173
 ```
@@ -66,8 +66,9 @@ cd web; npm install; cd ..
 
 ```powershell
 cd backend
-uv run pytest            # 오프라인 테스트
-uv run pytest -m network # 실제 외부 API 호출 확인
+python -m uv run pytest            # 오프라인 테스트
+python -m uv run pytest -m network # 실제 외부 API 호출 확인
+cd ..\web; npm run e2e              # 실제 브라우저 기능 테스트
 ```
 
 ## 원칙
