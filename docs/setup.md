@@ -23,7 +23,7 @@ cd web; npm install; cd ..
 ```
 
 - `laughtale.db`, `-wal`, `-shm` 은 한 묶음. 최근 변경이 `-wal` 에 남아 있을 수 있어 `.db` 하나만 복사하면 빠질 수 있음
-- DB 사본을 먼저 두는 이유: 서버를 켜면 DB 구조가 자동으로 0009 까지 올라가고 되돌릴 수 없음
+- DB 사본을 먼저 두는 이유: 서버를 켜면 DB 구조가 자동으로 0011 까지 올라가고 0009 는 되돌릴 수 없음
 - 구조를 올린 DB 는 예전 코드에서 열지 않음. 모든 PC 의 코드를 같이 맞춤
 
 작업을 마칠 때
@@ -41,30 +41,36 @@ cd web; npm install; cd ..
 | 0.5 | Poneglyph 한 장 요약 (결론 한 줄, 한 표, 차트, 기록 저장) | 완료 |
 | 1 | 포트폴리오 (계좌, 거래, CSV, 원화 평가, 비중, 수익률 추이, 관심 종목, 백업) | 완료, 증권사 연동과 Docker 배포는 데스크탑에서 |
 | 2 | 절세 (해외주식 양도세, 금융소득, ISA, 연금 세액공제, 계좌 배치) | 완료 |
-| 3 | 백테스트 (자산배분 전략 5종, 프리셋 10개, 그때 샀다면, 단일 종목 이동평균) | 완료 |
-| 4 | 가치평가 (SEC, DART, Yahoo 재무, DCF, 역DCF, 민감도, PER 과거 범위, 비교) | 완료, DART 는 키 받아 실측 필요 |
-| 5 | 예측 검증 (피처, 워크포워드, 기준선 비교, 신호 전략 백테스트) | 완료 |
-| 제품화 | 소개와 요금, 이메일 계정, 탈퇴, 이용권 구분, 가입 없이 그때 샀다면 (`/try`), 브라우저 기능 테스트 | 화면과 기능 완료, 배포와 결제는 나중 |
-| 다음 | 주도주 찾기 | 메뉴와 연결 구조만 (알고리즘 정한 뒤 구현) |
+| 3 | 적립: 적립 계획과 환급 계산 (`/plan`), 이번 달 넣었음 버튼과 올해 쌓은 환급액, 매달 모았다면 (`/try`), 계좌 기준 한눈에와 쉬운 설명 (`/learn`). 백테스트는 제거 | 완료 |
+| 4 | 적정주가 확인 (`/valuation`): 과거 PER 범위와 비교해 싼 편, 평소 수준, 비싼 편. DCF 는 API 와 코드만 남김 | 완료 |
+| 5 | 예측 검증 | 완료, 초보자 대상이라 메뉴에서 뺌 (`/forecast` 주소로는 열림) |
+| 제품화 | 소개와 요금, 이메일 계정, 탈퇴, 이용권 구분, 가입 없이 해보는 계산, 전체 화면 새 디자인, 브라우저 기능 테스트 | 화면과 기능 완료, 배포와 결제는 나중 |
+| 다음 | 주도주 찾기 | 연결 구조만, 메뉴에서 뺌 (알고리즘 정한 뒤 구현) |
 
 정해진 결정 (다시 묻지 않음)
 
 | 항목 | 결정 |
 |---|---|
+| 대상 | 금융, 투자가 어려운 사회초년생. 꾸준한 월 적립 중심 (연금저축 월 50만원, ISA, IRP, 미국 직접투자 250만원 공제, 금, 코인, 채권) |
+| 빼기로 한 것 | 백테스트, 어려운 가치평가 화면 |
 | 요금 | 월 5,900원, 연 59,000원, 요금제 하나 |
 | 순서 | 시스템 완성 → 제품화 → 배포 → 공개, 홍보 |
 | 시세 데이터 | 다 만들 때까지 무료 출처. 외부 공개 전에 상업 이용 가능한 출처로 교체 |
-| 무료 범위, 홍보 (유튜브, 쇼츠) | 나중에 결정. 그때까지 `LT_ENFORCE_PLANS=false` |
+| 무료와 유료 | 알아보고 계획 세우기는 무료, 매달 지키고 챙기기는 유료 (2026-12-16 확정, [product-plan.md](product-plan.md) 2번). 공개 전까지 `LT_ENFORCE_PLANS=false` |
+| 홍보 (유튜브, 쇼츠) | 나중에 결정 |
 | 주도주 알고리즘 | 연수님이 설명한 뒤 구현 |
 
 바로 할 수 있는 다음 일
 
+- 품질 진단 2단계 나머지: 처음 질문 3~5개와 첫 결과 한 장, 홈 다시 구성, 용어 한 줄 설명, 메뉴 줄이기 ([quality-audit.md](quality-audit.md), 시작 전 승인 필요)
+- 소개 화면 "매달 모았다면" 표의 휴대폰 수익률 칸 잘림, 이용권 잠금 화면을 켠 상태로 눈으로 확인
 - CSV 로 처음 등록된 공용 종목 이름을 출처 이름으로 교체 (공개 전 필수)
-- 실제로 써 보며 불편한 점 정리, 백테스트에 세금 반영, 그때 샀다면의 매월 적립 비교
+- 실제로 써 보며 불편한 점 정리, 2027년 세법 파일의 낼 세금 계산 확인 (2027년 시행본 공포 뒤, 지금 `verified: false`)
+- 거래 입력을 더 쉽게: 매달 같은 매수 반복 등록, 증권사 거래내역 파일 그대로 읽기
 - 개인 데스크탑에서만 확인 가능: Docker 와 PostgreSQL 실행, DART 실제 키, 증권사 모의투자 연동
 - 아직 확인 안 한 것: 실제 메일 발송, 실제 휴대폰 홈 화면 설치, ISA 손익 통산 법 조문
 
-제품화 상태와 공개 전 할 일은 [product-plan.md](product-plan.md), 다음 할 일 목록은 [roadmap.md](roadmap.md) 의 체크 안 된 항목.
+지금까지 한 일과 확인 결과는 [worklog.md](worklog.md), 제품화 상태와 공개 전 할 일은 [product-plan.md](product-plan.md), 다음 할 일 목록은 [roadmap.md](roadmap.md) 의 체크 안 된 항목.
 
 ## 2. 처음 한 번 설치 (Windows)
 
@@ -98,12 +104,15 @@ copy .env.example .env    # 값 채우기 (아래 표)
 | LT_DB_PASSWORD | Docker 일 때 필수 | PostgreSQL 비밀번호 |
 | LT_ALLOW_SIGNUP | 선택 | 본인만 쓰려면 false |
 | LT_PUBLIC_URL, LT_SMTP_*, LT_MAIL_FROM | 공개할 때 | 이메일 확인, 비밀번호 찾기 메일. 비우면 개발 모드는 API 창에 메일 내용 출력 |
-| LT_ENFORCE_PLANS | 선택 | true 면 유료 기능 제한. 무료 범위 확정 전까지 false |
+| LT_ENFORCE_PLANS | 선택 | true 면 유료 기능 제한. 공개 전까지 false |
 | LT_DART_API_KEY | 선택 | 국내 재무 (opendart.fss.or.kr 무료). 없으면 Yahoo 재무 4년치 |
 | LT_SEC_USER_AGENT | 선택 | SEC 요청자 표시. 비우면 기본값 |
 | LT_FRED_API_KEY, LT_KIS_*, LT_TOSS_* | 선택 | 금리 지표, 증권사 연동 |
 
 개인 키, 실제 계좌번호는 개인 PC 의 `.env` 에만. 회사 노트북에는 두지 않음.
+
+- 저장소를 비공개로 바꾼 뒤에는 이 명령에서 GitHub 로그인 창이 뜸. yeonsoo98 계정으로 로그인
+- 받은 뒤 `git log --oneline -3` 으로 작업한 PC 와 최근 커밋이 같은지 확인. 다르면 다른 PC 에서 아직 push 하지 않은 것
 
 ## 4. 개발 모드로 실행 (Docker 없이, SQLite)
 
@@ -118,7 +127,7 @@ cd ..
 ```
 
 - 브라우저: http://localhost:5173 , API 문서: http://localhost:8000/api/docs
-- DB 는 `var/laughtale.db`. 서버가 시작할 때 Alembic 으로 최신 스키마까지 자동 업그레이드 (현재 0009, 0009 는 되돌리기 불가라 올리기 전 백업 권장)
+- DB 는 `var/laughtale.db`. 서버가 시작할 때 Alembic 으로 최신 스키마까지 자동 업그레이드 (현재 0011, 0009 는 되돌리기 불가라 올리기 전 백업 권장)
 - 위 명령이 `uv` 를 찾지 못한다고 하면 `python -m pip install uv` 를 먼저 실행
 - 개발 모드는 `.env` 없이도 실행됨
 - 처음 화면을 열면 시세, 재무를 외부에서 받아 캐시에 저장하느라 느림. 두 번째부터 빠름
@@ -129,11 +138,11 @@ cd ..
 ```powershell
 cd backend
 python -m uv run ruff check src tests   # 린트
-python -m uv run pytest                 # 오프라인 (외부 호출 없음, 112개)
+python -m uv run pytest                 # 오프라인 (외부 호출 없음, 116개)
 python -m uv run pytest -m network      # 실제 외부 API (시세 provider 13개)
 cd ..\web
 npm run build                           # 타입 검사 + 빌드
-npm run e2e                             # 실제 브라우저(Edge) 기능 테스트, 임시 DB 사용, 인터넷 필요. 캡처는 web/e2e/out
+npm run e2e                             # 실제 브라우저(Edge) 기능 테스트, 빌드 결과물과 임시 DB 사용 (개발 서버를 켜 둔 채로 가능), 인터넷 필요. 캡처는 web/e2e/out
 ```
 
 커밋 전 확인: 문서, 화면 문구에 가운뎃점, 긴 대시 문자, 경어체 종결이 없는지 검색 (규칙은 [../CLAUDE.md](../CLAUDE.md))
@@ -180,7 +189,11 @@ docker compose exec api laughtale create-user <아이디> --admin
 |---|---|
 | 시세 출처 | `backend/src/laughtale/data/providers/` + `data/registry.py` |
 | 재무 출처 | `data/fundamentals/` (AnnualReport 형식으로) + `data/fundamentals/service.py` 의 candidates |
-| 백테스트 전략 | `modules/backtest/strategies.py` (클래스 + from_spec 한 줄), 프리셋은 `presets.py` |
+| 쉬운 설명 글 | `web/src/pages/Learn.tsx` (세법 숫자는 `/public/numbers` 로 기준표에서) |
+| 연봉 구간, 계좌 비교 | `modules/saving/plan.py` 의 board, 화면은 `components/RuleBoard.tsx` |
+| 무료와 유료 기준, 가격 | `billing/plans.py` 의 FEATURES, 화면은 `components/PlanTable.tsx` |
+| 넣었음 기록 | `modules/saving/progress.py`, 표 `saving_deposits`, 화면은 `components/MonthCard.tsx` |
+| 매달 모았다면 자산 | `api/routers/saving.py` 의 OPTIONS, 화면은 `components/SavingSim.tsx` |
 | 예측 모델 | `modules/forecast/models.py` 의 MODELS 에 한 줄 |
 | 주도주 알고리즘 | `modules/leaders/` 에 Scorer 구현 후 SCORERS 에 등록 |
 | 관심 종목 묶음 | `modules/watch/groups.py` |

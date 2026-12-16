@@ -1,6 +1,6 @@
 # laughtale
 
-개인 자산 관리 및 분석 플랫폼. 주식(국내, 미국), 코인, 채권, 금, 원자재를 한 곳에서 보고 분석.
+사회초년생이 매달 꾸준히 모으도록 돕는 개인 자산 서비스. 연금저축, ISA, IRP, 미국 주식에 얼마씩 넣을지 정하고, 지켰는지 확인.
 개인 데스크탑(Windows)에 띄워 서버처럼 사용, 로그인 후 접속.
 
 원칙 4가지: 정리 (진짜 필요한 것만), 요약 (한 장, 한 페이지, 한 표), 기록 (데이터로 남김), 확장성 (모듈화). 상세: [docs/principles.md](docs/principles.md)
@@ -13,9 +13,9 @@
 | 0 | 뼈대, 로그인, 데이터 수집 (국내, 미국, 코인, 채권, 금, 원자재, 환율) | 완료 |
 | 1 | 포트폴리오 (계좌, 거래, 원화 평가, 비중, 수익률 추이), 관심 종목, 백업 | 완료 (증권사 연동은 데스크탑에서) |
 | 2 | 절세 (연금저축, IRP, ISA, 해외주식 양도세, 금융소득) | 완료 |
-| 3 | 백테스트 (자산배분 전략, 다자산, 환율, 그때 샀다면) | 완료 |
-| 4 | 가치평가 (SEC, DART 재무, DCF, 역DCF, 민감도, 상대가치) | 완료 |
-| 5 | ML 예측 검증 (워크포워드, 기준선 비교, 백테스트 연동) | 완료 |
+| 3 | 적립 (적립 계획과 환급 계산, 이번 달 실천, 매달 모았다면, 쉬운 설명) | 완료 |
+| 4 | 적정주가 확인 (지금 가격이 평소보다 비싼지) | 완료 |
+| 5 | ML 예측 검증 | 코드만 유지, 메뉴에서 뺌 |
 | 제품화 | 소개, 요금, 이메일 확인, 비밀번호 찾기, 탈퇴, 이용권 구분 | 진행 중 ([계획](docs/product-plan.md)) |
 | 다음 | 주도주 찾기 | 자리만 마련 |
 
@@ -31,7 +31,7 @@ backend/   Python 3.12, FastAPI
     auth/       비밀번호 해시(argon2), 세션 토큰(JWT, httpOnly 쿠키)
     data/       시세 provider (yahoo, krx, upbit, fred), 재무 (sec, dart, yahoo) + DB 캐시
     brokers/    증권사 계좌 연동 (toss, kis)
-    modules/    portfolio, tax, backtest, valuation, forecast, watch, leaders
+    modules/    portfolio, saving, tax, backtest(가격 표, 모의 체결), valuation, forecast, watch, leaders
     api/        HTTP API
     scheduler/  장 마감 후 시세 갱신
 web/       React + TypeScript + Vite, 차트는 TradingView lightweight-charts
@@ -39,7 +39,7 @@ docker/    배포용 Dockerfile, nginx
 docs/      설계 문서
 ```
 
-상세 설계: [docs/architecture.md](docs/architecture.md), 데이터 출처: [docs/data-sources.md](docs/data-sources.md), 로드맵: [docs/roadmap.md](docs/roadmap.md)
+작업 기록: [docs/worklog.md](docs/worklog.md), 상세 설계: [docs/architecture.md](docs/architecture.md), 데이터 출처: [docs/data-sources.md](docs/data-sources.md), 로드맵: [docs/roadmap.md](docs/roadmap.md)
 
 ## 서버로 실행 (개인 데스크탑, Docker)
 

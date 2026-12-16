@@ -40,7 +40,7 @@
 - 스키마: `backend/src/laughtale/poneglyph/spec.py` (pydantic), 저장: poneglyph_records 테이블 (기록 화면)
 - 렌더러: `web/src/poneglyph/PgPage.tsx`. 그리는 차트: hbar (가로 막대, 수익률은 상승 빨강 하락 파랑), line (시계열, 전체 폭), heatmap (행 x 열 실제 표, ref 기준 위 빨강 아래 파랑, 가운데 칸 강조). 덤벨, 산점도는 아직
 - 숫자 형식: number, pct, signed_pct, won, won_compact (333.6조원), usd, usd_compact ($340.5B), x (23.4배), qty
-- 쓰는 화면: 내 자산, 올해 세금, 백테스트, 그때 샀다면, 관심 종목, 가치평가, 가치평가 비교, 예측 검증
+- 쓰는 화면: 내 자산(홈은 같은 명세를 큰 숫자 중심으로 배치), 올해 세금, 관심 종목, 예측 검증
 
 ## 페이지 목록
 | 번호 | 제목 | 기준일 | 위치 |
