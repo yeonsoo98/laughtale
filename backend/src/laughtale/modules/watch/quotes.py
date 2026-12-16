@@ -51,7 +51,7 @@ def build(rows: list[dict], today: date | None = None) -> Page:
     priced = [r for r in rows if r.get("price") is not None]
     if not rows:
         return Page(title="관심 종목", asof=today or date.today(), lead="관심 종목 없음.",
-                    empty="시세 화면에서 종목을 고르고 '관심 종목 추가', 또는 아래 추천 묶음 추가")
+                    empty="관심 종목 화면에서 종목을 검색해 담거나 추천 묶음 추가")
     ups = [r for r in priced if (r["d1"] or 0) > 0]
     figures = [Figure(key="n", label="종목 수", value=len(priced), format="number"),
                Figure(key="up", label="오늘 상승", value=len(ups), format="number", tone="up")]

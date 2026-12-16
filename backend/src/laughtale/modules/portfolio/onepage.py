@@ -27,7 +27,7 @@ def build(view: PortfolioView, today: date | None = None, history: History | Non
                Source(name="시세", method="yahoo, krx, upbit 최근 종가, 환율은 Yahoo 통화쌍")]
     if not held:
         return Page(title="내 자산 한 장 요약", asof=today, lead="보유 자산 없음",
-                    empty="포트폴리오 메뉴에서 계좌를 만들고 거래를 입력하면 여기에 한 장 요약이 생김",
+                    empty="'계좌, 거래' 메뉴에서 계좌를 만들고 거래를 입력하면 여기에 한 장 요약이 생김",
                     sources=sources)
 
     total = sum(h.value_krw for h in held)

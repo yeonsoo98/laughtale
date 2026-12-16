@@ -185,14 +185,16 @@ def build_report(year: int, txs: list[Transaction], accounts: dict[int, Account]
     for a in accounts.values():
         if a.account_type != AccountType.ISA:
             continue
-        row = _isa_status(a, year, holdings, txs, tclass, isa_r, pen, profile, today)
+        row = _isa_status(a, year, holdings, txs, tclass, isa_r, pen, profile, today, dv["withholding_rate"])
         isa_rows.append(row)
         items.append(Item(f"isa_contrib_{a.id}", f"ISA 납입 ({a.name})", used=row["contributed_total"],
                           limit=row["contribution_cap_now"], action=row["contrib_action"],
                           note=row["contrib_note"]))
-        items.append(Item(f"isa_free_{a.id}", f"ISA 비과세 ({a.name})", used=max(0.0, row["profit"]),
-                          limit=row["tax_free_limit"], action=row["maturity_action"], saving=row["saving_vs_general"],
+        items.append(Item(f"isa_free_{a.id}", f"ISA 비과세 ({a.name})", used=max(0.0, row["taxable_profit"]),
+                          limit=row["tax_free_limit"], action=row["maturity_action"],
                           note=f"해지 시 예상 세금 {row['tax_at_close']:,.0f}원, 일반 계좌였다면 {row['general_tax']:,.0f}원"))
+        if row["matured"]:
+            notes.append(f"{a.name}: {row['maturity_action']}")
 
     placements = _placements(holdings, accounts, assets, tclass)
     if not is_rule_set_verified(rules):
@@ -256,8 +258,26 @@ def _harvest(ff: FifoResult, holdings: list[Holding], accounts, assets, general,
     return rows, 0.0, ""
 
 
+_DOMESTIC_EQUITY = (TaxClass.KR_STOCK, TaxClass.KR_EQUITY_ETF)
+
+
+def _trade_gain(h: Holding) -> float:
+    return h.realized_krw + (h.pnl_krw if h.quantity > 0 else 0.0)
+
+
+def _isa_taxable(mine: list[Holding], tclass) -> float:
+    """비과세 한도를 쓰는 순이익 = 배당, 이자 + 과세 자산 손익 통산 + 국내 상장주식 순손실.
+
+    국내 상장주식 매매차익은 원래 비과세라 한도를 쓰지 않고, 전체가 손실일 때만 차감 (증권사 ISA 안내 기준).
+    국내주식형 ETF 손실은 증권사마다 설명이 달라 차감하지 않음 (세금을 적게 잡지 않는 쪽).
+    """
+    total = sum(h.dividends_krw for h in mine)
+    total += sum(_trade_gain(h) for h in mine if tclass.get(h.asset_id) not in _DOMESTIC_EQUITY)
+    return total + min(0.0, sum(_trade_gain(h) for h in mine if tclass.get(h.asset_id) == TaxClass.KR_STOCK))
+
+
 def _isa_status(a: Account, year: int, holdings: list[Holding], txs: list[Transaction], tclass, isa_r: dict,
-                pen: dict, profile: Profile, today: date) -> dict:
+                pen: dict, profile: Profile, today: date, withholding: float) -> dict:
     meta = a.meta or {}
     contrib = {int(y): float(v) for y, v in (meta.get("contributions") or {}).items()}
     total = sum(v for y, v in contrib.items() if y <= year)
@@ -273,12 +293,12 @@ def _isa_status(a: Account, year: int, holdings: list[Holding], txs: list[Transa
     mine = [h for h in holdings if h.account_id == a.id]
     profit = sum(h.realized_krw + h.dividends_krw + (h.pnl_krw if h.quantity > 0 else 0.0) for h in mine)
     value = sum(h.value_krw for h in mine if h.quantity > 0)
-    tax_close = round(max(0.0, profit - free) * isa_r["separate_tax_rate"])
-    # 일반 계좌였다면: 배당, 이자 전부 + 기타 ETF 이익은 15.4%, 국내주식형, 국내 주식 매매차익은 비과세
-    taxable = sum(h.dividends_krw + (h.realized_krw + (h.pnl_krw if h.quantity > 0 else 0.0)
-                                     if tclass.get(h.asset_id) in (TaxClass.KR_OTHER_ETF, TaxClass.INTEREST) else 0.0)
+    base = _isa_taxable(mine, tclass)
+    tax_close = round(max(0.0, base - free) * isa_r["separate_tax_rate"])
+    # 일반 계좌였다면: 배당, 이자 전부 + 기타 ETF 이익은 15.4% (손실과 통산 안 됨), 국내주식형, 국내 주식 매매차익은 비과세
+    taxable = sum(h.dividends_krw + (max(0.0, _trade_gain(h)) if tclass.get(h.asset_id) not in _DOMESTIC_EQUITY else 0.0)
                   for h in mine)
-    general_tax = round(max(0.0, taxable) * 0.154)
+    general_tax = round(max(0.0, taxable) * withholding)
 
     maturity = None
     if a.opened_on:
@@ -302,10 +322,10 @@ def _isa_status(a: Account, year: int, holdings: list[Holding], txs: list[Transa
     return {"account_id": a.id, "name": a.name, "opened_on": a.opened_on.isoformat() if a.opened_on else None,
             "maturity": maturity.isoformat() if maturity else None, "variant": variant or "general",
             "contributed_total": total, "contribution_cap_now": cap_now, "contribution_room": room,
-            "profit": round(profit), "value": round(value), "tax_free_limit": free, "tax_at_close": tax_close,
+            "profit": round(profit), "taxable_profit": round(base), "value": round(value), "tax_free_limit": free, "tax_at_close": tax_close,
             "general_tax": general_tax, "saving_vs_general": max(0, general_tax - tax_close),
             "pension_transfer_credit": extra_credit, "contrib_action": contrib_action, "contrib_note": note,
-            "maturity_action": maturity_action}
+            "maturity_action": maturity_action, "matured": bool(maturity and maturity <= today)}
 
 
 def _placements(holdings: list[Holding], accounts: dict[int, Account], assets: dict[int, Asset],

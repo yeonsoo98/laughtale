@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
@@ -15,7 +15,8 @@ export default function Login() {
     api<{ allow_signup: boolean }>("/auth/config").then((c) => setAllowSignup(c.allow_signup)).catch(() => {});
   }, []);
 
-  if (user) return <Navigate to="/" replace />;
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  if (user) return <Navigate to={from ?? "/"} replace />;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -33,7 +34,7 @@ export default function Login() {
   return (
     <div className="login-wrap">
       <form className="login-card" onSubmit={submit}>
-        <h1>laughtale</h1>
+        <h1><Link to="/intro">laughtale</Link></h1>
         <p className="muted">개인 자산 관리 및 분석</p>
         <label>아이디
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
@@ -41,8 +42,10 @@ export default function Login() {
         <label>비밀번호
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         </label>
+        {from && !error && <p className="muted">로그인 후 보던 화면으로 이동</p>}
         {error && <div className="error">{error}</div>}
         <button disabled={busy || !username || !password}>{busy ? "확인 중" : "로그인"}</button>
+        <p className="muted center-text"><Link to="/forgot">비밀번호 찾기</Link></p>
         {allowSignup && <p className="muted center-text">계정이 없으면 <Link to="/signup">가입</Link></p>}
       </form>
     </div>

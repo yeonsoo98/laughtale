@@ -33,9 +33,13 @@
   - 과세 구분(`modules/tax/classify.py`): 일반 계좌 기준 과세 방식. 국내 상장 ETF 는 국내주식형만 매매차익 비과세 (이름 키워드 판단)
   - 해외주식 양도차익은 사람 단위 선입선출 (평가 화면의 이동평균 원가와 다를 수 있음)
   - 절세 계좌 납입액은 원장에 입금 기록이 없어 계좌 정보(meta.contributions)에 연도별로 직접 입력
+- 종목 소유: `assets.owner_id` 0 은 시세 있는 공용 종목, 그 외는 직접 등록한 사용자. 조회는 `accounts.visible_asset`, 등록은 `get_or_create_asset` 만 사용
+- 로그인 없이 열린 API: `api/routers/public.py` (정해진 종목만, 5개까지, IP 별 횟수 제한, 결과 캐시)
 - 마이그레이션 안전: SQLite 는 열 추가 시 표를 재생성하는데 외래키가 켜져 있으면 자식 행이 CASCADE 로 지워짐 → 마이그레이션 동안 외래키를 끄고 끝나면 무결성 검사 (`db/base.migration_guard`, 테스트 `test_migrations.py`)
 - 요약 화면: 백엔드가 Poneglyph 명세(JSON)를 만들고 웹은 그리기만. 같은 명세를 기록(poneglyph_records)으로 저장해 날짜별 비교, 에이전트 분석에 사용
 - 인증: argon2 해시, JWT 를 httpOnly + SameSite=Lax 쿠키로. 같은 IP+아이디 5회 실패 시 5분 잠금. 공개 가입 기본 허용 (첫 가입자 관리자, IP당 1시간 5개), 본인만 쓰려면 LT_ALLOW_SIGNUP=false
+- 계정: 로그인, 이메일 확인, 비밀번호 재설정 토큰은 종류(typ)를 구분해 서로 바꿔 쓸 수 없음. 비밀번호가 바뀌면 users.session_version 을 올려 예전 로그인과 재설정 링크를 무효로. 재설정 메일은 확인된 이메일에만
+- 이용권: `billing/plans.py` 에 가격과 기능 목록, 라우터에 `requires("기능")`. LT_ENFORCE_PLANS=false 면 제한 없음
 - DB: 운영 PostgreSQL, 개발 SQLite (같은 SQLAlchemy 모델). 스키마는 Alembic (`db/migrations/versions`), 서버 시작 시 자동 upgrade. 예전 create_all DB 는 기준선(0001)으로 표시 후 올림
   - 모델 바꾼 뒤: `cd backend; uv run alembic revision --autogenerate -m "설명"` → 생성 파일 확인 → 커밋
 - 백업: 표를 JSON(gzip) 으로 (DB 종류 무관, 시세 캐시 제외). `uv run laughtale backup`, 복원은 빈 DB 에 `uv run laughtale restore 파일`. 스케줄러가 매일 03:30, 최근 14개 보관 (LT_BACKUP_DIR, LT_BACKUP_KEEP). 데스크탑에서는 백업 폴더를 개인 클라우드 동기화 폴더로 지정 권장
@@ -59,7 +63,7 @@
 - 백업: `pgdata` 볼륨을 `pg_dump` 로 주기 백업 (1단계에서 스크립트 추가)
 
 ## 서비스화 시 추가할 것
-- 가입 이메일 인증, 비밀번호 재설정, 가입 시 봇 방지(캡차)
+- 가입 시 봇 방지(캡차). 그 외 공개 전 할 일은 [product-plan.md](product-plan.md)
 - 잠금 카운터를 Redis 로 (다중 프로세스)
 - 유료 데이터 라이선스 검토 (yfinance 등 비공식 데이터는 상업 서비스에 부적합)
 - 투자자문업 등록 여부 검토 (개별 종목 추천 기능을 유료로 제공하는 경우)

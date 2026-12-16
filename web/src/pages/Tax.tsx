@@ -10,7 +10,7 @@ type Account = { id: number; name: string; broker: string; account_type: string;
 type Sale = { date: string; name: string; quantity: number; proceeds_krw: number; cost_krw: number; gain_krw: number };
 type Harvest = { name: string; quantity: number; value_krw: number; cost_krw: number; unrealized_krw: number };
 type Placement = { asset: string; account: string; tax_class: string; general_tax: string; suggestion: string; reason: string; priority: number };
-type Isa = { account_id: number; name: string; opened_on: string | null; maturity: string | null; variant: string; contributed_total: number; contribution_cap_now: number; contribution_room: number; profit: number; value: number; tax_free_limit: number; tax_at_close: number; general_tax: number; saving_vs_general: number; pension_transfer_credit: number; maturity_action: string };
+type Isa = { account_id: number; name: string; opened_on: string | null; maturity: string | null; variant: string; contributed_total: number; contribution_cap_now: number; contribution_room: number; profit: number; taxable_profit: number; value: number; tax_free_limit: number; tax_at_close: number; general_tax: number; saving_vs_general: number; pension_transfer_credit: number; maturity_action: string };
 type Report = { year: number; overseas_sales: Sale[]; overseas_net: number; overseas_tax: number; harvest: Harvest[]; isa: Isa[]; placements: Placement[]; notes: string[] };
 type Rules = { year: number; checked: string; meta: { fallback: boolean; file_year: number }; sections: { key: string; verified: string | boolean; values: Record<string, unknown>; note: string; sources: { name: string; url: string; level: string }[] }[] };
 
@@ -85,13 +85,14 @@ function ProfileForm({ year, onSaved }: { year: number; onSaved: () => void }) {
   const n = (v: string) => (v === "" ? null : Number(v));
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    setMsg("");
     await api("/tax/profile", { method: "PUT", json: p });
     setMsg("저장 완료"); onSaved();
   };
   return (
     <form className="block" onSubmit={save}>
       <h3>1. 내 정보 ({year}년)</h3>
-      <p className="muted">연금 공제율(16.5% 또는 13.2%)과 ISA 서민형 여부 판단에 사용. 이 서버 DB 에만 저장</p>
+      <p className="muted">연금 공제율(16.5% 또는 13.2%)과 ISA 서민형 여부 판단에 사용. 본인 계정에만 저장</p>
       <table className="form-table">
         <tbody>
           <tr><th>출생 연도</th><td><input type="number" value={p.birth_year ?? ""} onChange={(e) => setP({ ...p, birth_year: n(e.target.value) })} placeholder="예: 1998" /></td>
@@ -119,7 +120,7 @@ function Contributions({ year, onSaved }: { year: number; onSaved: () => void })
     });
   }, [year]);
   if (!accounts.length) return (
-    <div className="block"><h3>2. 절세 계좌 납입</h3><p className="muted">ISA, IRP, 연금저축 계좌가 없음. 포트폴리오 메뉴에서 계좌 유형을 지정해 만들면 여기서 납입액을 입력</p></div>
+    <div className="block"><h3>2. 절세 계좌 납입</h3><p className="muted">ISA, IRP, 연금저축 계좌가 없음. '계좌, 거래' 메뉴에서 계좌 유형을 지정해 만들면 여기서 납입액을 입력</p></div>
   );
   const save = async (a: Account) => {
     const d = draft[a.id];
@@ -134,7 +135,7 @@ function Contributions({ year, onSaved }: { year: number; onSaved: () => void })
     <div className="block">
       <h3>2. 절세 계좌 납입 ({year}년)</h3>
       <p className="muted">증권사 앱의 '올해 납입액'을 입력. 거래 원장에는 입금 기록이 없어서 직접 입력 필요</p>
-      <table className="stats">
+      <div className="table-wrap"><table className="stats">
         <thead><tr><th>계좌</th><th>유형</th><th>개설일</th><th>ISA 유형</th><th>{year}년 납입액</th><th></th></tr></thead>
         <tbody>{accounts.map((a) => {
           const d = draft[a.id] ?? { opened_on: "", variant: "", amount: "" };
@@ -151,7 +152,7 @@ function Contributions({ year, onSaved }: { year: number; onSaved: () => void })
             </tr>
           );
         })}</tbody>
-      </table>
+      </table></div>
       {msg && <p className="muted">{msg}</p>}
     </div>
   );
@@ -175,12 +176,12 @@ function Overseas({ r }: { r: Report }) {
         <>
           <h3 style={{ marginTop: 18 }}>연말 매도 시뮬레이션 (보유 중인 해외 직접 투자)</h3>
           <p className="muted">공제(연 250만)가 남으면 이익 종목을 팔고 다시 사서 원가를 올리고, 이미 넘었으면 손실 종목으로 손익 통산. 매매 수수료와 환전 비용 고려</p>
-          <table className="stats">
+          <div className="table-wrap"><table className="stats">
             <thead><tr><th>종목</th><th className="num">수량</th><th className="num">평가액</th><th className="num">원가 (선입선출)</th><th className="num">미실현 손익</th></tr></thead>
             <tbody>{r.harvest.map((h, i) => (
               <tr key={i}><td>{h.name}</td><td className="num">{h.quantity}</td><td className="num">{won(h.value_krw)}</td><td className="num">{won(h.cost_krw)}</td><td className={`num ${tone(h.unrealized_krw)}`}>{won(h.unrealized_krw)}</td></tr>
             ))}</tbody>
-          </table>
+          </table></div>
         </>
       )}
     </div>
@@ -209,16 +210,17 @@ function IsaDetail({ rows }: { rows: Isa[] }) {
     <div className="block">
       <h3>5. ISA 상세</h3>
       <div className="table-wrap"><table className="stats wide">
-        <thead><tr><th>계좌</th><th>유형</th><th>만기 (의무기간)</th><th className="num">누적 납입 / 한도</th><th className="num">계좌 수익</th><th className="num">비과세 한도</th><th className="num">해지 시 세금</th><th className="num">일반 계좌였다면</th><th className="num">연금 이전 추가 공제</th></tr></thead>
+        <thead><tr><th>계좌</th><th>유형</th><th>만기 (의무기간)</th><th className="num">누적 납입 / 한도</th><th className="num">계좌 수익</th><th className="num">한도에 잡히는 이익</th><th className="num">비과세 한도</th><th className="num">해지 시 세금</th><th className="num">일반 계좌였다면</th><th className="num">연금 이전 추가 공제</th></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.account_id}>
             <td>{r.name}</td><td>{r.variant === "low_income" ? "서민형" : "일반형"}</td><td>{r.maturity ?? "개설일 입력 필요"}</td>
             <td className="num">{wonCompact(r.contributed_total)} / {wonCompact(r.contribution_cap_now)}</td>
-            <td className={`num ${tone(r.profit)}`}>{won(r.profit)}</td><td className="num">{won(r.tax_free_limit)}</td>
+            <td className={`num ${tone(r.profit)}`}>{won(r.profit)}</td><td className="num">{won(r.taxable_profit)}</td><td className="num">{won(r.tax_free_limit)}</td>
             <td className="num">{won(r.tax_at_close)}</td><td className="num">{won(r.general_tax)}</td><td className="num">{won(r.pension_transfer_credit)}</td>
           </tr>
         ))}</tbody>
       </table></div>
+      <p className="muted">국내 상장주식 매매차익은 원래 비과세라 한도에서 빠지고, 순손실이면 차감. 국내주식형 ETF 손실은 증권사마다 안내가 달라 차감하지 않음</p>
       {rows.map((r) => r.maturity_action && <p key={r.account_id} className="muted">{r.name}: {r.maturity_action}</p>)}
     </div>
   );

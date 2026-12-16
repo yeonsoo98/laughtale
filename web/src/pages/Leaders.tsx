@@ -17,7 +17,7 @@ export default function Leaders() {
       <table className="stats">
         <thead><tr><th>항목</th><th>내용</th></tr></thead>
         <tbody>
-          <tr><td>후보 종목</td><td>관심 종목 {watch.length}개 (시세 화면에서 관리)</td></tr>
+          <tr><td>후보 종목</td><td>관심 종목 {watch.length}개 (관심 종목 화면에서 관리)</td></tr>
           <tr><td>결과 형태</td><td>점수 높은 순 표 + 점수를 만든 근거별 값, 한 장 요약으로 기록 저장</td></tr>
           <tr><td>등록된 알고리즘</td><td>{info?.scorers.length ? info.scorers.map((s) => s.label).join(", ") : "없음"}</td></tr>
         </tbody>

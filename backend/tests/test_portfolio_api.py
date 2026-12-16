@@ -61,7 +61,7 @@ def test_portfolio_flow(client):
     total = 2 * 700 * 1400 + 800_000
     figs = {f["key"]: f for f in page["figures"]}
     assert figs["total"]["value"] == pytest.approx(total)
-    assert page["table"]["rows"][0]["name"] == "SPY"  # 평가액 큰 순
+    assert page["table"]["rows"][0]["name"] == "미국 S&P500 (SPY)"  # 평가액 큰 순, 공용 종목은 내장 목록 이름
     assert [c["title"] for c in page["charts"]] == ["평가액과 투입 원금", "자산군 비중", "계좌 유형 비중"]
     assert page["insights"][0].startswith("기간 수익률")
     hist = client.get("/api/portfolio/history").json()

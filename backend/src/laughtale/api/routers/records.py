@@ -7,8 +7,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from laughtale.api.routers.accounts import visible_asset
 from laughtale.auth.deps import CurrentUser, SessionDep
-from laughtale.db.models import Account, Asset, JournalEntry, PoneglyphRecord, Transaction
+from laughtale.db.models import Account, JournalEntry, PoneglyphRecord, Transaction
 from laughtale.poneglyph import Page
 
 router = APIRouter(prefix="/records", tags=["records"])
@@ -55,8 +56,8 @@ def list_journal(user: CurrentUser, db: SessionDep, due: bool = False, tag: str 
 
 @router.post("/journal", response_model=JournalOut, status_code=201)
 def create_journal(body: JournalIn, user: CurrentUser, db: SessionDep):
-    if body.asset_id and not db.get(Asset, body.asset_id):
-        raise HTTPException(404, "종목 없음")
+    if body.asset_id:
+        visible_asset(db, body.asset_id, user.id)
     e = JournalEntry(user_id=user.id, **body.model_dump())
     db.add(e)
     db.commit()
@@ -66,6 +67,8 @@ def create_journal(body: JournalIn, user: CurrentUser, db: SessionDep):
 @router.put("/journal/{entry_id}", response_model=JournalOut)
 def update_journal(entry_id: int, body: JournalIn, user: CurrentUser, db: SessionDep):
     e = _own(db, user, entry_id)
+    if body.asset_id:
+        visible_asset(db, body.asset_id, user.id)
     for k, v in body.model_dump().items():
         setattr(e, k, v)
     db.commit()
@@ -93,6 +96,15 @@ def get_page(rec_id: int, user: CurrentUser, db: SessionDep):
     if not r or r.user_id != user.id:
         raise HTTPException(404, "요약 없음")
     return Page.model_validate(r.spec)
+
+
+@router.delete("/poneglyph/{rec_id}", status_code=204)
+def delete_page(rec_id: int, user: CurrentUser, db: SessionDep):
+    r = db.get(PoneglyphRecord, rec_id)
+    if not r or r.user_id != user.id:
+        raise HTTPException(404, "요약 없음")
+    db.delete(r)
+    db.commit()
 
 
 class PageIn(BaseModel):

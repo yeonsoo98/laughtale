@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../lib/api";
+import { localDay as today } from "../lib/date";
 import { AssetSearch as Search } from "../components/AssetSearch";
 import type { Preset } from "../lib/presets";
 
@@ -18,7 +20,6 @@ const CLASSES: [string, string][] = [
   ["cash", "현금, 예금"], ["fund", "펀드"], ["other", "기타"],
 ];
 const label = (list: [string, string][], v: string) => list.find((x) => x[0] === v)?.[1] ?? v;
-const today = () => new Date().toISOString().slice(0, 10);
 const num = (v: number) => v.toLocaleString("ko-KR", { maximumFractionDigits: 8 });
 
 export default function Portfolio() {
@@ -36,8 +37,8 @@ export default function Portfolio() {
 
   return (
     <section>
-      <h2>포트폴리오</h2>
-      <p className="muted">계좌를 만들고 거래를 입력하면 요약 화면이 자동으로 계산됨. 증권사 API 연동은 개인 서버에서 연결 예정</p>
+      <h2>계좌, 거래</h2>
+      <p className="muted">계좌를 만들고 거래를 넣으면 <Link to="/">한눈에 보기</Link> 가 자동으로 계산됨</p>
       {error && <div className="error">{error}</div>}
       <Accounts accounts={accounts} onChange={reload} onError={setError} />
       {accounts.length > 0 && (
@@ -79,6 +80,7 @@ function Accounts({ accounts, onChange, onError }: { accounts: Account[]; onChan
   return (
     <div className="block">
       <h3>1. 계좌</h3>
+      {!accounts.length && <p className="muted">실제 계좌번호는 필요 없음. 구분할 이름과 종류만 (예: 토스 일반, ISA, 연금저축)</p>}
       {accounts.length > 0 && (
         <table className="stats">
           <thead><tr><th>이름</th><th>증권사</th><th>유형</th><th></th></tr></thead>
@@ -123,8 +125,11 @@ function AssetSearch({ onPick }: { onPick: (a: Asset) => void }) {
     } catch (err) { setMsg(err instanceof Error ? err.message : "등록 실패"); }
   };
   const addManual = async () => {
-    const a = await api<Asset>("/assets", { method: "POST", json: { provider: "manual", symbol: `manual:${manual.name}`, name: manual.name, asset_class: manual.cls, currency: manual.currency } });
-    onPick(a);
+    setMsg("");
+    const name = manual.name.trim();
+    try {
+      onPick(await api<Asset>("/assets", { method: "POST", json: { provider: "manual", symbol: `manual:${name}`, name, asset_class: manual.cls, currency: manual.currency } }));
+    } catch (err) { setMsg(err instanceof Error ? err.message : "등록 실패"); }
   };
   return (
     <div className="asset-search">
@@ -135,7 +140,7 @@ function AssetSearch({ onPick }: { onPick: (a: Asset) => void }) {
       <details className="manual">
         <summary>시세 없는 자산 직접 등록 (예금, 장외채권, 펀드 등)</summary>
         <div className="toolbar">
-          <input placeholder="이름 (예: 정기예금 3.5%)" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} style={{ width: 200 }} />
+          <input placeholder="이름 (예: 정기예금 3.5%)" maxLength={33} value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} style={{ width: 200 }} />
           <select value={manual.cls} onChange={(e) => setManual({ ...manual, cls: e.target.value })}>{CLASSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <select value={manual.currency} onChange={(e) => setManual({ ...manual, currency: e.target.value })}>{["KRW", "USD", "JPY", "EUR"].map((c) => <option key={c}>{c}</option>)}</select>
           <button type="button" disabled={!manual.name.trim()} onClick={addManual}>등록</button>
@@ -153,13 +158,14 @@ function AddTx({ accounts, onAdded, editing, onCancel }: { accounts: Account[]; 
     amount: s(editing.amount), fee: s(editing.fee), tax: s(editing.tax), fx_rate: editing.asset.currency === "KRW" ? "" : String(editing.fx_rate), memo: editing.memo,
   } : { account_id: accounts[0].id, trade_date: today(), kind: "buy", quantity: "", price: "", amount: "", fee: "", tax: "", fx_rate: "", memo: "" });
   const [error, setError] = useState("");
+  const [done, setDone] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const foreign = asset && asset.currency !== "KRW";
   const income = f.kind === "dividend" || f.kind === "interest";
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!asset) return;
-    setError("");
+    setError(""); setDone("");
     const n = (s: string) => (s === "" ? 0 : Number(s));
     try {
       await api(editing ? `/transactions/${editing.id}` : "/transactions", { method: editing ? "PUT" : "POST", json: {
@@ -168,6 +174,7 @@ function AddTx({ accounts, onAdded, editing, onCancel }: { accounts: Account[]; 
         fx_rate: f.fx_rate === "" ? null : Number(f.fx_rate), memo: f.memo,
       } });
       setF({ ...f, quantity: "", price: "", amount: "", fee: "", tax: "", fx_rate: "", memo: "" });
+      setDone(`${f.trade_date} ${asset.name} ${label(KINDS, f.kind)} 저장 완료`);
       onAdded();
     } catch (err) { setError(err instanceof Error ? err.message : "실패"); }
   };
@@ -192,6 +199,7 @@ function AddTx({ accounts, onAdded, editing, onCancel }: { accounts: Account[]; 
             </tbody>
           </table>
           {error && <div className="error">{error}</div>}
+          {done && <p className="ok">{done}. 이어서 입력하거나 <Link to="/">한눈에 보기</Link></p>}
           <div className="toolbar">
             <button>{editing ? "수정 저장" : "거래 저장"}</button>
             {editing && <button type="button" className="ghost" onClick={onCancel}>취소</button>}
@@ -206,6 +214,7 @@ function CsvImport({ onDone }: { onDone: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<{ rows: number; errors: { line: number; error: string }[]; saved: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const download = async () => {
     const t = await api<{ template: string }>("/transactions/csv-template");
     const url = URL.createObjectURL(new Blob(["﻿" + t.template], { type: "text/csv" }));
@@ -213,13 +222,13 @@ function CsvImport({ onDone }: { onDone: () => void }) {
   };
   const send = async (dry: boolean) => {
     if (!file) return;
-    setBusy(true);
+    setBusy(true); setError("");
     const fd = new FormData(); fd.append("file", file);
     try {
       const r = await api<typeof result>(`/transactions/import?dry_run=${dry}`, { method: "POST", body: fd });
       setResult(r);
       if (r && r.saved) onDone();
-    } finally { setBusy(false); }
+    } catch (err) { setResult(null); setError(err instanceof Error ? err.message : "올리기 실패"); } finally { setBusy(false); }
   };
   return (
     <details className="block">
@@ -231,6 +240,7 @@ function CsvImport({ onDone }: { onDone: () => void }) {
         <button type="button" disabled={!file || busy} onClick={() => send(true)}>확인</button>
         <button type="button" disabled={!file || busy || !result || result.errors.length > 0 || result.saved} onClick={() => send(false)}>저장</button>
       </div>
+      {error && <div className="error">{error}</div>}
       {result && (result.errors.length ? (
         <table className="stats"><thead><tr><th>줄</th><th>문제</th></tr></thead>
           <tbody>{result.errors.map((e, i) => <tr key={i}><td>{e.line || "전체"}</td><td>{e.error}</td></tr>)}</tbody></table>

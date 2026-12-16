@@ -48,9 +48,9 @@ def build(result: dict, title: str, rebalance: str, fee_rate: float, today: date
         Chart(kind="hbar", title="연도별 수익률", note="첫해, 마지막 해는 부분 연도",
               data=[{"label": y, "value": round(v * 100, 1)} for y, v in m["yearly"].items()], format="signed_pct"),
     ]
-    rec = m["mdd_recovery"] or "아직 회복 못함"
+    rec = f"회복 {m['mdd_recovery']}" if m["mdd_recovery"] else "아직 회복 못함"
     insights = [
-        f"최대 낙폭 {m['mdd'] * 100:.1f}%: {m['mdd_peak']} 고점에서 {m['mdd_trough']} 바닥, 회복 {rec}",
+        f"최대 낙폭 {m['mdd'] * 100:.1f}%: {m['mdd_peak']} 고점에서 {m['mdd_trough']} 바닥, {rec}",
         f"고점을 회복하지 못한 가장 긴 기간 {m['longest_underwater_days']:,}일",
         (f"리밸런싱 {REBAL_KO.get(rebalance, rebalance)} ({result['rebalances']}회), 연평균 회전율 {result['turnover_per_year'] * 100:.0f}%, "
          f"수수료 합계 {result['fees']:,.0f}원 (거래 금액의 {fee_rate * 100:.2f}%)"),

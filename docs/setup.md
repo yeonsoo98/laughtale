@@ -32,7 +32,7 @@
 | 5 | 예측 검증 (피처, 워크포워드, 기준선 비교, 신호 전략 백테스트) | 완료 |
 | 다음 | 주도주 찾기 | 메뉴와 연결 구조만 (알고리즘 정한 뒤 구현) |
 
-다음 할 일 목록은 [roadmap.md](roadmap.md) 의 체크 안 된 항목.
+제품화 상태와 공개 전 할 일은 [product-plan.md](product-plan.md), 다음 할 일 목록은 [roadmap.md](roadmap.md) 의 체크 안 된 항목.
 
 ## 2. 처음 한 번 설치 (Windows)
 
@@ -65,6 +65,8 @@ copy .env.example .env    # 값 채우기 (아래 표)
 | LT_SECRET_KEY | 서버로 쓸 때 필수 | `python -c "import secrets;print(secrets.token_urlsafe(48))"` |
 | LT_DB_PASSWORD | Docker 일 때 필수 | PostgreSQL 비밀번호 |
 | LT_ALLOW_SIGNUP | 선택 | 본인만 쓰려면 false |
+| LT_PUBLIC_URL, LT_SMTP_*, LT_MAIL_FROM | 공개할 때 | 이메일 확인, 비밀번호 찾기 메일. 비우면 개발 모드는 API 창에 메일 내용 출력 |
+| LT_ENFORCE_PLANS | 선택 | true 면 유료 기능 제한. 무료 범위 확정 전까지 false |
 | LT_DART_API_KEY | 선택 | 국내 재무 (opendart.fss.or.kr 무료). 없으면 Yahoo 재무 4년치 |
 | LT_SEC_USER_AGENT | 선택 | SEC 요청자 표시. 비우면 기본값 |
 | LT_FRED_API_KEY, LT_KIS_*, LT_TOSS_* | 선택 | 금리 지표, 증권사 연동 |
@@ -84,19 +86,20 @@ cd ..
 ```
 
 - 브라우저: http://localhost:5173 , API 문서: http://localhost:8000/api/docs
-- DB 는 `var/laughtale.db`. 서버가 시작할 때 Alembic 으로 최신 스키마까지 자동 업그레이드 (현재 0005)
+- DB 는 `var/laughtale.db`. 서버가 시작할 때 Alembic 으로 최신 스키마까지 자동 업그레이드 (현재 0009, 0009 는 되돌리기 불가라 올리기 전 백업 권장)
 - 처음 화면을 열면 시세, 재무를 외부에서 받아 캐시에 저장하느라 느림. 두 번째부터 빠름
-- 시세 화면 아래 "추천 묶음 추가" 버튼으로 관심 종목 한 번에 등록 (미국 기술주, 국내 대형주 5, 비상장, 자산군 대표)
+- 관심 종목 화면의 추천 묶음으로 관심 종목 한 번에 등록 (미국 기술주, 국내 대형주 5, 비상장, 자산군 대표)
 
 ## 5. 테스트
 
 ```powershell
 cd backend
 python -m uv run ruff check src tests   # 린트
-python -m uv run pytest                 # 오프라인 (외부 호출 없음, 79개)
+python -m uv run pytest                 # 오프라인 (외부 호출 없음, 112개)
 python -m uv run pytest -m network      # 실제 외부 API (시세 provider 13개)
 cd ..\web
 npm run build                           # 타입 검사 + 빌드
+npm run e2e                             # 실제 브라우저(Edge) 기능 테스트, 임시 DB 사용, 인터넷 필요. 캡처는 web/e2e/out
 ```
 
 커밋 전 확인: 문서, 화면 문구에 가운뎃점, 긴 대시 문자, 경어체 종결이 없는지 검색 (규칙은 [../CLAUDE.md](../CLAUDE.md))

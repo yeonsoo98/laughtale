@@ -30,6 +30,30 @@ def create_user(username: str, admin: bool = False, password: str = typer.Option
 
 
 @app.command()
+def set_plan(username: str, plan: str, months: int = typer.Option(None, help="비우면 기한 없음")):
+    """이용권 직접 부여, 해제 (free | pro). 결제 연동 전, 시험 사용자용."""
+    from datetime import UTC, datetime, timedelta
+
+    from laughtale.billing.plans import FREE, PRO
+    from laughtale.db.base import SessionLocal, init_db
+    from laughtale.db.models import User
+
+    if plan not in (FREE, PRO):
+        raise typer.BadParameter("free 또는 pro")
+    if months is not None and months < 1:
+        raise typer.BadParameter("months 는 1 이상")
+    init_db()
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.username == username))
+        if not user:
+            raise typer.BadParameter("없는 아이디")
+        user.plan = plan
+        user.plan_until = datetime.now(UTC) + timedelta(days=31 * months) if plan == PRO and months else None
+        db.commit()
+    typer.echo(f"변경 완료: {username} {plan}")
+
+
+@app.command()
 def scheduler():
     """시세 갱신 스케줄러 실행."""
     from laughtale.scheduler.jobs import run

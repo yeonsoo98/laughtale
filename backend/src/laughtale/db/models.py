@@ -27,6 +27,13 @@ class User(TimestampMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     is_admin: Mapped[bool] = mapped_column(default=False)
     is_active: Mapped[bool] = mapped_column(default=True)
+    email: Mapped[str | None] = mapped_column(String(254), unique=True, index=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    terms_agreed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 올리면 모든 기기 로그아웃 (비밀번호 변경, 재설정)
+    session_version: Mapped[int] = mapped_column(default=0, server_default="0")
+    plan: Mapped[str] = mapped_column(String(10), default="free", server_default="free")
+    plan_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # 비우면 기한 없음
 
     accounts: Mapped[list["Account"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True)
@@ -53,10 +60,13 @@ class Account(TimestampMixin, Base):
 
 
 class Asset(Base):
-    """종목 마스터. (provider, symbol) 이 시세 조회 키."""
+    """종목 마스터. (provider, symbol) 이 시세 조회 키.
+
+    시세 있는 종목은 모두가 공유 (owner_id 0), 직접 등록한 자산은 그 사용자만 (owner_id = 사용자).
+    """
 
     __tablename__ = "assets"
-    __table_args__ = (UniqueConstraint("provider", "symbol"),)
+    __table_args__ = (UniqueConstraint("provider", "symbol", "owner_id", name="uq_assets_provider_symbol_owner"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     symbol: Mapped[str] = mapped_column(String(40))
@@ -65,6 +75,7 @@ class Asset(Base):
     market: Mapped[Market] = mapped_column(String(10))
     currency: Mapped[str] = mapped_column(String(3))
     provider: Mapped[str] = mapped_column(String(30))
+    owner_id: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class Transaction(TimestampMixin, Base):

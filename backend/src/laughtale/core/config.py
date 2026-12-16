@@ -20,11 +20,20 @@ class Settings(BaseSettings):
 
     # 인증
     secret_key: str = Field(default="dev-only-change-me-0123456789abcdef", min_length=32)
-    access_token_minutes: int = 60 * 12
+    access_token_minutes: int = 60 * 24 * 14  # 2주. 비밀번호를 바꾸면 바로 무효
     cookie_secure: bool = False  # HTTPS 로 서비스할 때 true
     backup_dir: Path = ROOT / "var" / "backups"
     backup_keep: int = 14  # 최근 N개만 보관
     allow_signup: bool = True  # 공개 가입 (끄려면 LT_ALLOW_SIGNUP=false)
+
+    # 서비스 주소 (메일 속 링크), 메일 발송. SMTP 를 비우면 개발 환경은 로그로 출력
+    public_url: str = "http://localhost:5173"
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    mail_from: str | None = None
+    enforce_plans: bool = False  # true 면 유료 기능을 이용권으로 제한 (billing/plans.py)
 
     # 외부 API 키 (무료 발급, 없으면 해당 기능만 비활성)
     fred_api_key: str | None = None
@@ -42,6 +51,12 @@ class Settings(BaseSettings):
     kis_paper: bool = True  # 한국투자 모의투자 기본
 
     cors_origins: list[str] = ["http://localhost:5173"]
+
+
+def check_production(s: Settings) -> None:
+    """운영 환경에서 공개된 기본 키로 뜨는 것을 막음 (로그인 위조 가능)."""
+    if s.env == "prod" and s.secret_key.startswith(("dev-only-", "change-me")):
+        raise RuntimeError("LT_SECRET_KEY 를 새로 만든 값으로 설정 필요")
 
 
 @lru_cache

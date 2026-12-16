@@ -96,10 +96,33 @@ def test_report_numbers():
     isa = r.isa[0]
     assert isa["contribution_cap_now"] == 60_000_000 and isa["contribution_room"] == 30_000_000  # 3년치 이월
     assert isa["maturity"] == "2027-03-01" and isa["variant"] == "low_income"  # 총급여 5천만 이하 → 서민형
-    assert isa["profit"] == 300 * 5000 and isa["tax_at_close"] == 0  # 150만 이익 < 400만 비과세
+    assert isa["profit"] == 300 * 5000 and isa["tax_at_close"] == 0
+    assert isa["taxable_profit"] == 0 and items["isa_free_2"].used == 0  # 국내주식형 ETF 이익은 원래 비과세, 한도 사용 안 함
     sugg = {p.asset: p.suggestion for p in r.placements}
     assert sugg["TIGER 미국S&P500"] == "ISA 또는 연금계좌로" and sugg["KODEX 200"] == "일반 계좌로 (선택)"
     assert r.placements[0].priority == 1
+
+
+def _isa_report(price_stock, price_kr_etf=10_000.0):
+    """ISA: 해외 ETF 이익 500만, 국내 주식과 국내주식형 ETF 는 가격으로 손익 조절."""
+    acc = {1: Account(id=1, name="ISA", account_type="isa", opened_on=date(2022, 1, 3), meta={"isa_variant": "general"})}
+    assets = {1: A(1, "krx", "360750", "TIGER 미국S&P500", "etf"), 2: A(2, "krx", "005930", "삼성전자", "equity"),
+              3: A(3, "krx", "069500", "KODEX 200", "etf")}
+    d = date(2024, 1, 2)
+    txs = [T(1, 1, 1, d, "buy", 1000, 10_000), T(2, 1, 2, d, "buy", 100, 100_000), T(3, 1, 3, d, "buy", 100, 10_000)]
+    h = value_positions(build_positions(txs), {1: 15_000.0, 2: price_stock, 3: price_kr_etf}, {1: 1.0, 2: 1.0, 3: 1.0})
+    return build_report(2026, txs, acc, assets, h, Profile(), today=date(2026, 12, 15))
+
+
+def test_isa_domestic_stock_gain_free_and_loss_netted():
+    gain = _isa_report(130_000.0).isa[0]  # 주식 +300만은 한도를 쓰지 않음
+    assert gain["profit"] == 8_000_000 and gain["taxable_profit"] == 5_000_000
+    assert gain["tax_at_close"] == round(3_000_000 * 0.099) and gain["general_tax"] == round(5_000_000 * 0.154)
+    loss = _isa_report(90_000.0).isa[0]  # 주식 -100만은 차감
+    assert loss["taxable_profit"] == 4_000_000 and loss["tax_at_close"] == round(2_000_000 * 0.099)
+    assert _isa_report(100_000.0, 5_000.0).isa[0]["taxable_profit"] == 5_000_000  # 국내주식형 ETF 손실은 차감 안 함
+    r = _isa_report(130_000.0)
+    assert {i.key: i for i in r.items}["isa_free_1"].saving == 0 and any("의무기간" in n for n in r.notes)
 
 
 def test_harvest_losses_when_over_deduction():

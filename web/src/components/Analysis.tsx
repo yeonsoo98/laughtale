@@ -117,7 +117,7 @@ export function Analysis({ itemId, basis, onSaved }: { itemId: number; basis: st
           <button className="link" onClick={reset}>과거 범위로 되돌리기</button>
           <span className="muted">{(m === "per" ? a.per.scenarios.from : a.ev.scenarios.from) === "saved" ? "저장한 배수" : band.n >= 3 ? "처음 값 = 과거 범위 (하단, 중앙, 상단)" : "처음 값 = 지금 배수 x 0.8, 1, 1.2"}</span>
           {msg && <span className="ok">{msg}</span>}
-          {m === "per" && <span className="muted">기준 배수는 표의 적정주가에도 씀</span>}
+          {m === "per" && <span className="muted">{a.per.scenarios.from === "saved" ? "표의 적정주가도 저장한 기준 배수로 계산" : "표의 적정주가는 지금 PER 로 계산한 값이라 여기와 다름. 저장하면 표도 이 기준 배수로 계산"}</span>}
         </div>
       </section>
 

@@ -9,6 +9,8 @@ export default function Signup() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [email, setEmail] = useState("");
+  const [agree, setAgree] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -23,7 +25,7 @@ export default function Signup() {
     setBusy(true);
     setError("");
     try {
-      await signup(username, password);
+      await signup({ username, password, email, agree_terms: agree });
     } catch (err) {
       setError(err instanceof Error ? err.message : "가입 실패");
     } finally {
@@ -48,8 +50,16 @@ export default function Signup() {
           <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
           {confirm && !same && <span className="hint bad">비밀번호 불일치</span>}
         </label>
+        <label>이메일
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+          <span className="hint">비밀번호를 잊었을 때 사용</span>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+          <span><Link to="/terms" target="_blank">이용약관</Link>, <Link to="/privacy" target="_blank">개인정보 처리방침</Link> 동의</span>
+        </label>
         {error && <div className="error">{error}</div>}
-        <button disabled={busy || !idOk || !pwOk || !same}>{busy ? "가입 중" : "가입하고 시작"}</button>
+        <button disabled={busy || !idOk || !pwOk || !same || !email || !agree}>{busy ? "가입 중" : "가입하고 시작"}</button>
         <p className="muted center-text">이미 계정이 있으면 <Link to="/login">로그인</Link></p>
       </form>
     </div>

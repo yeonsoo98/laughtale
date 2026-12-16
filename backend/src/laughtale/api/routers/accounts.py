@@ -52,8 +52,21 @@ def _asset_out(a: Asset) -> AssetOut:
                     asset_class=a.asset_class, market=a.market, currency=a.currency)
 
 
-def get_or_create_asset(db: Session, body: AssetIn) -> Asset:
-    a = db.scalar(select(Asset).where(Asset.provider == body.provider, Asset.symbol == body.symbol))
+def find_asset(db: Session, provider: str, symbol: str, user_id: int) -> Asset | None:
+    """직접 등록한 자산은 본인 것만, 시세 있는 종목은 공용에서."""
+    return db.scalar(select(Asset).where(Asset.provider == provider, Asset.symbol == symbol,
+                                         Asset.owner_id == (user_id if provider == MANUAL else 0)))
+
+
+def visible_asset(db: Session, asset_id: int, user_id: int) -> Asset:
+    a = db.get(Asset, asset_id)
+    if not a or a.owner_id not in (0, user_id):
+        raise HTTPException(404, "종목 없음")
+    return a
+
+
+def get_or_create_asset(db: Session, body: AssetIn, user_id: int) -> Asset:
+    a = find_asset(db, body.provider, body.symbol, user_id)
     if a:
         if body.name and (not a.name or a.name == a.symbol):
             a.name = body.name
@@ -70,8 +83,11 @@ def get_or_create_asset(db: Session, body: AssetIn) -> Asset:
         if not currency:
             currency = p.currency(body.symbol) if hasattr(p, "currency") else "KRW"
         currency = currency.upper()
-    a = Asset(provider=body.provider, symbol=body.symbol, name=body.name or body.symbol,
-              asset_class=body.asset_class, market=market, currency=currency)
+    # 공용 종목은 다른 사용자에게도 보이므로, 내장 목록에 있으면 입력한 이름 대신 목록 이름
+    known = next((n for prov, sym, n, _, _ in ALIASES if (prov, sym) == (body.provider, body.symbol)), None)
+    a = Asset(provider=body.provider, symbol=body.symbol, name=known or body.name or body.symbol,
+              asset_class=body.asset_class, market=market, currency=currency,
+              owner_id=user_id if body.provider == MANUAL else 0)
     db.add(a)
     db.flush()
     return a
@@ -157,8 +173,10 @@ def search_assets(_: CurrentUser, db: SessionDep, q: str, provider: str | None =
 
 
 @router.post("/assets", response_model=AssetOut)
-def register_asset(body: AssetIn, _: CurrentUser, db: SessionDep):
-    a = get_or_create_asset(db, body)
+def register_asset(body: AssetIn, user: CurrentUser, db: SessionDep):
+    a = get_or_create_asset(db, body, user.id)
+    if a.provider == MANUAL and body.currency and a.currency != body.currency.upper():
+        raise HTTPException(409, f"'{a.name}' 은 이미 {a.currency} 자산으로 등록됨, 다른 이름으로 등록")
     db.commit()
     return _asset_out(a)
 
@@ -321,9 +339,7 @@ def _check_ledger(db: Session, account_id: int) -> None:
 def _add_tx(db: Session, user: User, body: TxIn) -> Transaction:
     _validate_tx(body)
     _own_account(db, user, body.account_id)
-    asset = db.get(Asset, body.asset_id)
-    if not asset:
-        raise HTTPException(404, "종목 없음")
+    asset = visible_asset(db, body.asset_id, user.id)
     fx = body.fx_rate
     if fx is None:
         fx = fx_to_krw(db, asset.currency, body.trade_date)
@@ -359,9 +375,7 @@ def update_transaction(tx_id: int, body: TxIn, user: CurrentUser, db: SessionDep
         raise HTTPException(404, "거래 없음")
     _validate_tx(body)
     _own_account(db, user, body.account_id)
-    asset = db.get(Asset, body.asset_id)
-    if not asset:
-        raise HTTPException(404, "종목 없음")
+    asset = visible_asset(db, body.asset_id, user.id)
     fx = body.fx_rate
     if fx is None:
         if body.trade_date == t.trade_date and body.asset_id == t.asset_id:
@@ -442,7 +456,7 @@ async def import_csv(file: UploadFile, user: CurrentUser, db: SessionDep, dry_ru
                 asset_class=(row.get("asset_class") or "other").strip(),
                 currency=(row.get("currency") or "").strip().upper() or None,
             )
-            existing = db.scalar(select(Asset).where(Asset.provider == ain.provider, Asset.symbol == ain.symbol))
+            existing = find_asset(db, ain.provider, ain.symbol, user.id)
             currency = existing.currency if existing else _resolve_currency(ain)
             ain.currency = currency
             tin = TxIn(
@@ -470,7 +484,7 @@ async def import_csv(file: UploadFile, user: CurrentUser, db: SessionDep, dry_ru
     # 2단계 (외부 조회 없음)
     try:
         for _, ain, tin in parsed:
-            tin.asset_id = get_or_create_asset(db, ain).id
+            tin.asset_id = get_or_create_asset(db, ain, user.id).id
             db.add(Transaction(**tin.model_dump()))
         db.flush()
         for acc_id in {t.account_id for _, _, t in parsed}:
@@ -521,9 +535,7 @@ class WatchIn(BaseModel):
 
 @router.post("/watchlist", response_model=WatchOut, status_code=201)
 def add_watch(body: WatchIn, user: CurrentUser, db: SessionDep):
-    a = db.get(Asset, body.asset_id)
-    if not a:
-        raise HTTPException(404, "종목 없음")
+    a = visible_asset(db, body.asset_id, user.id)
     if db.scalar(select(WatchItem).where(WatchItem.user_id == user.id, WatchItem.asset_id == a.id, WatchItem.group_name == body.group_name)):
         raise HTTPException(409, "이미 이 묶음에 있음")
     w = WatchItem(user_id=user.id, asset_id=a.id, memo=body.memo, group_name=body.group_name, position=_next_pos(db, user.id, body.group_name))
@@ -558,7 +570,7 @@ def add_watch_group(group_id: str, user: CurrentUser, db: SessionDep):
         currency = "USD" if provider == "yahoo" else "KRW"
         if provider == MANUAL:
             currency = "USD"
-        a = get_or_create_asset(db, AssetIn(provider=provider, symbol=symbol, name=name, asset_class=cls, currency=currency))
+        a = get_or_create_asset(db, AssetIn(provider=provider, symbol=symbol, name=name, asset_class=cls, currency=currency), user.id)
         if a.id not in have:
             db.add(WatchItem(user_id=user.id, asset_id=a.id, group_name=g["name"], position=_next_pos(db, user.id, g["name"])))
             db.flush()

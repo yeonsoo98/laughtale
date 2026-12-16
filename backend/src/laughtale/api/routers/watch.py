@@ -5,7 +5,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -19,6 +19,7 @@ from laughtale.api.routers.accounts import (
     remote_hits,
 )
 from laughtale.auth.deps import CurrentUser, SessionDep
+from laughtale.billing.plans import requires
 from laughtale.core.types import AssetClass
 from laughtale.data.aliases import ALIASES, norm
 from laughtale.data.base import DataProviderError
@@ -81,7 +82,7 @@ class ItemIn(BaseModel):
 
 def _add(db, user_id: int, it: ItemIn) -> WatchItem | None:
     currency = it.currency or ("KRW" if it.provider in ("krx", "upbit") else "USD")
-    a = get_or_create_asset(db, AssetIn(provider=it.provider, symbol=it.symbol, name=it.name, asset_class=it.asset_class, currency=currency))
+    a = get_or_create_asset(db, AssetIn(provider=it.provider, symbol=it.symbol, name=it.name, asset_class=it.asset_class, currency=currency), user_id)
     if db.scalar(select(WatchItem).where(WatchItem.user_id == user_id, WatchItem.asset_id == a.id, WatchItem.group_name == it.group)):
         return None
     w = WatchItem(user_id=user_id, asset_id=a.id, group_name=it.group, position=_next_pos(db, user_id, it.group), memo=it.memo)
@@ -237,7 +238,7 @@ def import_commit(body: ImportIn, user: CurrentUser, db: SessionDep):
             item = ItemIn(group=it.group, provider=it.provider, symbol=it.symbol, name=it.name or it.line,
                           asset_class=it.asset_class, currency=it.currency)
         else:
-            item = ItemIn(group=it.group, provider=MANUAL, symbol=f"manual:{it.line}", name=it.line,
+            item = ItemIn(group=it.group, provider=MANUAL, symbol=f"manual:{it.line}"[:40], name=it.line,
                           asset_class=AssetClass.OTHER, currency="USD", memo="비상장 또는 직접 확인 필요")
         if _add(db, user.id, item):
             added += 1
@@ -285,7 +286,7 @@ def _peers(db, user_id: int, me: WatchItem, sector: str) -> list[dict]:
     return out
 
 
-@router.get("/items/{item_id}/analysis")
+@router.get("/items/{item_id}/analysis", dependencies=[Depends(requires("valuation"))])
 def analysis(item_id: int, user: CurrentUser, db: SessionDep):
     w = _own(db, user.id, item_id)
     a = w.asset
@@ -503,7 +504,7 @@ class ConvertIn(BaseModel):
 def convert_listed(body: ConvertIn, user: CurrentUser, db: SessionDep):
     """비상장 자산을 담은 내 관심 종목을 상장 종목으로 바꿈 (묶음, 순서, 메모 유지). 이미 같은 묶음에 있으면 비상장 쪽만 지움."""
     new = get_or_create_asset(db, AssetIn(provider=body.provider, symbol=body.symbol, name=body.name, asset_class=AssetClass.EQUITY,
-                                          currency=body.currency or ("KRW" if body.provider == "krx" else "USD")))
+                                          currency=body.currency or ("KRW" if body.provider == "krx" else "USD")), user.id)
     changed = removed = 0
     for w in [w for w in _items(db, user.id) if w.asset_id == body.asset_id]:
         if w.asset.provider != MANUAL:

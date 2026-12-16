@@ -60,6 +60,8 @@ def _store(provider: str, symbol: str, bars: list[Bar]) -> bool:
 
 _recent: dict[tuple[str, str], float] = {}  # 최근 끝부분을 다시 받은 시각 (같은 종목을 몇 분 안에 또 받지 않음)
 TAIL_TTL = 300.0
+_head: dict[tuple[str, str], tuple[date, float]] = {}  # 이 날짜부터 받아 봤음 (상장 전이라 비어 있는 구간을 매번 다시 받지 않음)
+HEAD_TTL = 86400.0
 
 
 def get_bars(db: Session, provider: str, symbol: str, start: date, end: date | None = None) -> list[Bar]:
@@ -69,8 +71,13 @@ def get_bars(db: Session, provider: str, symbol: str, start: date, end: date | N
         .where(PriceBar.provider == provider, PriceBar.symbol == symbol)
     ).one()
     p = get_provider(provider)
-    if lo is None or lo > start:
-        fetched = p.daily_bars(symbol, start, end)
+    tried, at = _head.get((provider, symbol), (date.max, -1e9))
+    known_empty = tried <= start and time.monotonic() - at < HEAD_TTL
+    if lo is None or (lo > start and not known_empty):
+        # 예전에 받은 구간까지 이어서 받음 (사이가 비면 나중에 채워지지 않음)
+        fetched = p.daily_bars(symbol, start, max(end, lo) if lo else end)
+        if fetched:
+            _head[(provider, symbol)] = (start, time.monotonic())
     elif hi <= end and time.monotonic() - _recent.get((provider, symbol), -1e9) < TAIL_TTL:
         fetched = []  # 5분 안에 이미 끝부분을 받음
     elif hi < end:

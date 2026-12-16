@@ -1,3 +1,8 @@
+def _form(username, password):
+    email = f"{username.lower().replace(' ', '').replace('!', '')}@example.com"
+    return {"username": username, "password": password, "email": email, "agree_terms": True}
+
+
 def test_requires_login(client):
     client.cookies.clear()
     assert client.get("/api/auth/me").status_code == 401
@@ -22,15 +27,15 @@ def test_login_logout(client):
 def test_signup_flow(client):
     client.cookies.clear()
     assert client.get("/api/auth/config").json() == {"allow_signup": True}
-    r = client.post("/api/auth/signup", json={"username": "newbie", "password": "password123"})
+    r = client.post("/api/auth/signup", json=_form("newbie", "password123"))
     assert r.status_code == 201 and r.json()["is_admin"] is False  # tester 가 먼저 있음
     assert client.get("/api/auth/me").json()["username"] == "newbie"  # 가입 즉시 로그인
     client.cookies.clear()
-    r = client.post("/api/auth/signup", json={"username": "NEWBIE", "password": "password123"})
+    r = client.post("/api/auth/signup", json=_form("NEWBIE", "password123"))
     assert r.status_code == 409  # 대소문자 무시 중복
-    r = client.post("/api/auth/signup", json={"username": "bad name!", "password": "password123"})
+    r = client.post("/api/auth/signup", json=_form("bad name!", "password123"))
     assert r.status_code == 422
-    r = client.post("/api/auth/signup", json={"username": "shorty", "password": "short"})
+    r = client.post("/api/auth/signup", json=_form("shorty", "short"))
     assert r.status_code == 422
 
 
@@ -38,7 +43,7 @@ def test_signup_disabled(client, monkeypatch):
     from laughtale.core.config import get_settings
 
     monkeypatch.setattr(get_settings(), "allow_signup", False)
-    r = client.post("/api/auth/signup", json={"username": "blocked", "password": "password123"})
+    r = client.post("/api/auth/signup", json=_form("blocked", "password123"))
     assert r.status_code == 403
     assert client.get("/api/auth/config").json() == {"allow_signup": False}
 

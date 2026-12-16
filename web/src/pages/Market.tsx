@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Bar } from "../lib/api";
+import { daysAgo } from "../lib/date";
 import { PRESETS, type Preset } from "../lib/presets";
 import { AssetSearch } from "../components/AssetSearch";
 import { usePersistentState } from "../lib/persist";
@@ -44,13 +45,15 @@ export default function Market() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const start = new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
+    let live = true;  // 빨리 바꿨을 때 늦게 온 이전 종목 결과를 버림
+    const start = daysAgo(days);
     setLoading(true);
     setError("");
     api<Bar[]>(`/market/bars?provider=${asset.provider}&symbol=${encodeURIComponent(asset.symbol)}&start=${start}`)
-      .then(setBars)
-      .catch((e) => { setBars([]); setError(e.message); })
-      .finally(() => setLoading(false));
+      .then((b) => { if (live) setBars(b); })
+      .catch((e) => { if (live) { setBars([]); setError(e.message); } })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
   }, [asset, days]);
 
   const stats = useMemo(() => {

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { usePersistentState } from "../lib/persist";
@@ -51,13 +51,15 @@ export default function Watch() {
   const [summary, setSummary] = useState<Page | null>(null);
   const [notes, setNotes] = useState<Page | null>(null);
 
+  const seq = useRef(0);
   const load = (refresh = false, g = group) => {
+    const my = ++seq.current;  // 묶음을 빨리 바꿨을 때 늦게 온 응답을 버림
     setLoading(true); setError("");
     const q = new URLSearchParams({ basis, ...(g ? { group: g } : {}), ...(refresh ? { refresh: "true" } : {}) });
     api<Board>(`/watch/board?${q}`)
-      .then((b) => { setBoard(b); if (b.group && b.group !== g && !pending.includes(g ?? "")) setGroup(b.group); })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+      .then((b) => { if (my !== seq.current) return; setBoard(b); if (b.group && b.group !== g && !pending.includes(g ?? "")) setGroup(b.group); })
+      .catch((e) => { if (my === seq.current) setError(e.message); })
+      .finally(() => { if (my === seq.current) setLoading(false); });
   };
   useEffect(() => { load(); }, [group, basis]);  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -176,7 +178,7 @@ export default function Watch() {
 
       {error && <div className="error">{error}</div>}
       {board && current && rows.length === 0 && !loading && <p className="muted">이 묶음은 비어 있음. 위 검색 칸에서 종목을 담거나 목록을 붙여넣기</p>}
-      {!groups.length && !loading && <p className="muted">관심 종목이 없음. '+' 로 묶음을 만들거나 '목록 붙여넣기로 가져오기'</p>}
+      {board && !groups.length && !loading && <FirstGroups onDone={(g) => { setGroup(g); load(false, g); }} onPaste={() => setPaste(true)} onNew={newGroup} />}
 
       {rows.length > 0 && (
         <div className="table-wrap">
@@ -231,6 +233,29 @@ export default function Watch() {
   );
 }
 
+type Pack = { id: string; name: string; items: string[] };
+
+/** 관심 종목이 하나도 없을 때: 추천 묶음으로 바로 시작 */
+function FirstGroups({ onDone, onPaste, onNew }: { onDone: (group: string) => void; onPaste: () => void; onNew: () => void }) {
+  const [packs, setPacks] = useState<Pack[]>([]);
+  const [busy, setBusy] = useState("");
+  useEffect(() => { api<Pack[]>("/watchlist/groups").then(setPacks); }, []);
+  const add = async (p: Pack) => {
+    setBusy(p.id);
+    try { await api(`/watchlist/groups/${p.id}`, { method: "POST" }); onDone(p.name); } finally { setBusy(""); }
+  };
+  return (
+    <div className="start">
+      <h3>관심 종목 담기</h3>
+      <p className="muted">아래 묶음으로 바로 시작하거나 <button className="link ink" onClick={onNew}>빈 묶음 만들기</button>, <button className="link ink" onClick={onPaste}>메모장 목록 붙여넣기</button></p>
+      <div className="table-wrap"><table className="stats wide"><tbody>{packs.map((p) => (
+        <tr key={p.id}><th>{p.name}</th><td className="wrap">{p.items.join(", ")}</td>
+          <td><button className="small" disabled={!!busy} onClick={() => add(p)}>{busy === p.id ? "담는 중" : "담기"}</button></td></tr>
+      ))}</tbody></table></div>
+    </div>
+  );
+}
+
 type Cand = { symbol: string; name: string; asset_class: string; currency: string; provider: string };
 type PRow = { group: string; line: string; candidates: Cand[]; pick: number };  // pick -1 = 비상장으로 이름만
 
@@ -239,7 +264,7 @@ function PasteImport({ onDone }: { onDone: (group: string | null) => void }) {
   const [text, setText] = useState("");
   const [rows, setRows] = useState<PRow[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useState("");  // 실패 안내
   const preview = async () => {
     setBusy(true); setMsg("");
     try {
@@ -255,8 +280,7 @@ function PasteImport({ onDone }: { onDone: (group: string | null) => void }) {
         const c = r.pick >= 0 ? r.candidates[r.pick] : null;
         return { group: r.group, line: r.line, ...(c ? { provider: c.provider, symbol: c.symbol, name: c.name, asset_class: c.asset_class, currency: c.currency } : {}) };
       });
-      const res = await api<{ added: number; skipped: number }>("/watch/import", { method: "POST", json: { items } });
-      setMsg(`${res.added}개 추가, ${res.skipped}개는 이미 있음`);
+      await api("/watch/import", { method: "POST", json: { items } });
       onDone(rows[0]?.group ?? null);
     } catch (e) { setMsg(e instanceof Error ? e.message : "실패"); } finally { setBusy(false); }
   };
@@ -290,7 +314,7 @@ function PasteImport({ onDone }: { onDone: (group: string | null) => void }) {
           </div>
         </>
       )}
-      {msg && <p className="ok">{msg}</p>}
+      {msg && <div className="error">{msg}</div>}
     </div>
   );
 }

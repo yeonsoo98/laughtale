@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { daysAgo } from "../lib/date";
 import { PRESETS as QUICK, type Preset as Preset2 } from "../lib/presets";
 import { AssetSearch, keyOf } from "../components/AssetSearch";
 import { AmountInput } from "../components/AmountInput";
@@ -268,7 +269,7 @@ function WhatIf() {
       <div className="block">
         <p className="muted">같은 날 같은 금액으로 각각 샀다면 지금 얼마인지. 배당 재투자, 원화 기준이면 환율 변화 포함</p>
         <table className="form-table"><tbody>
-          <tr><th>매수일</th><td><input type="date" value={day} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDay(e.target.value)} /></td>
+          <tr><th>매수일</th><td><input type="date" value={day} max={daysAgo(1)} onChange={(e) => setDay(e.target.value)} /></td>
               <th>종목별 금액</th><td><AmountInput value={amount} onChange={setAmount} currency={base} /></td>
               <Th>기준 통화</Th><td><select value={base} onChange={(e) => setBase(e.target.value)}><option value="KRW">원화</option><option value="USD">달러</option></select></td></tr>
         </tbody></table>
@@ -312,7 +313,7 @@ function SingleAsset() {
   const run = async () => {
     setBusy(true); setError("");
     try {
-      const start = new Date(Date.now() - years * 365 * 86400_000).toISOString().slice(0, 10);
+      const start = daysAgo(years * 365);
       setRes(await api<SingleResult>("/backtest", { method: "POST", json: { provider: asset.provider, symbol: asset.symbol, start, strategy: "sma_cross", fast, slow } }));
     } catch (e) { setError(e instanceof Error ? e.message : "실패"); }
     finally { setBusy(false); }

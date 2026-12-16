@@ -3,10 +3,11 @@
 from datetime import date
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from laughtale.auth.deps import CurrentUser, SessionDep
+from laughtale.billing.plans import requires
 from laughtale.data.base import DataProviderError
 from laughtale.data.prices import get_bars
 from laughtale.modules.backtest.engine import buy_and_hold, run_backtest, sma_cross
@@ -25,7 +26,7 @@ class BacktestIn(BaseModel):
     slow: int = 60
 
 
-@router.post("/backtest")
+@router.post("/backtest", dependencies=[Depends(requires("backtest"))])
 def backtest(body: BacktestIn, _: CurrentUser, db: SessionDep):
     try:
         bars = get_bars(db, body.provider, body.symbol, body.start)
@@ -54,7 +55,7 @@ class DcfIn(BaseModel):
     shares: float
 
 
-@router.post("/valuation/dcf")
+@router.post("/valuation/dcf", dependencies=[Depends(requires("valuation"))])
 def valuation_dcf(body: DcfIn, _: CurrentUser):
     try:
         return dcf(**body.model_dump())
@@ -69,6 +70,6 @@ class PensionIn(BaseModel):
     year: int = 2026
 
 
-@router.post("/tax/pension-credit")
+@router.post("/tax/pension-credit", dependencies=[Depends(requires("tax"))])
 def tax_pension(body: PensionIn, _: CurrentUser):
     return pension_tax_credit(body.pension_savings, body.irp, body.gross_salary, body.year)
