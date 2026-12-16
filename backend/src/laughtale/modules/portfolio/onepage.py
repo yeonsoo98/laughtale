@@ -85,6 +85,8 @@ def build(view: PortfolioView, today: date | None = None, history: History | Non
     if history is not None and len(history.frame) >= 2:
         charts.insert(0, _history_chart(history))
         rs = [f"{k} {v:+.1f}%" for k, v in history.returns.items() if v is not None]
+        figures += [Figure(key=f"period_{i}", label=k, value=v, format="signed_pct", tone="up" if v > 0 else "down" if v < 0 else "neutral")
+                    for i, (k, v) in enumerate(history.returns.items()) if v is not None]
         insights.insert(0, "기간 수익률(입출금 효과 제외): " + ", ".join(rs))
     return Page(title="내 자산 한 장 요약", asof=today, subtitle=f"계좌 {len(view.accounts)}개, 종목 {len(rows)}개, 원화 기준",
                 lead=lead, figures=figures, table=table, charts=charts, insights=insights[:5], sources=sources)

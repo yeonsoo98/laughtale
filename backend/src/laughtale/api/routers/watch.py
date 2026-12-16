@@ -286,30 +286,36 @@ def _peers(db, user_id: int, me: WatchItem, sector: str) -> list[dict]:
     return out
 
 
+def company_data(db, provider: str, symbol: str) -> tuple[dict, dict, list[tuple[date, float]]]:
+    """실적(하루 한 번), 과거 이력, 11년 종가. 없으면 받아서 저장."""
+    data = earnings.cached(db, provider, symbol)
+    if data is None or "ebitda_q" not in data:
+        earnings.store(db, provider, symbol, earnings.fetch(provider, symbol))
+        db.commit()
+        data = earnings.cached(db, provider, symbol)
+    hist = earnings.cached(db, provider, symbol, earnings.HIST_SOURCE, earnings.HIST_TTL)
+    if hist is None or not hist.get("_fresh"):
+        earnings.store(db, provider, symbol, earnings.fetch_history(provider, symbol, data.get("yahoo")), earnings.HIST_SOURCE)
+        db.commit()
+        hist = earnings.cached(db, provider, symbol, earnings.HIST_SOURCE, earnings.HIST_TTL)
+    today = date.today()
+    try:
+        bars = get_bars(db, provider, symbol, today - timedelta(days=365 * 11), today)
+    except (DataProviderError, KeyError, ValueError) as e:
+        raise HTTPException(502, f"시세 조회 실패: {e}") from e
+    if not bars:
+        raise HTTPException(502, "시세 없음")
+    closes = [(b.date, b.close) for b in bars]
+    return data, hist, closes
+
+
 @router.get("/items/{item_id}/analysis", dependencies=[Depends(requires("valuation"))])
 def analysis(item_id: int, user: CurrentUser, db: SessionDep):
     w = _own(db, user.id, item_id)
     a = w.asset
     if a.provider == MANUAL:
         raise HTTPException(400, "비상장 종목은 시세가 없어 계산 안 함")
-    data = earnings.cached(db, a.provider, a.symbol)
-    if data is None or "ebitda_q" not in data:
-        earnings.store(db, a.provider, a.symbol, earnings.fetch(a.provider, a.symbol))
-        db.commit()
-        data = earnings.cached(db, a.provider, a.symbol)
-    hist = earnings.cached(db, a.provider, a.symbol, earnings.HIST_SOURCE, earnings.HIST_TTL)
-    if hist is None or not hist.get("_fresh"):
-        earnings.store(db, a.provider, a.symbol, earnings.fetch_history(a.provider, a.symbol, data.get("yahoo")), earnings.HIST_SOURCE)
-        db.commit()
-        hist = earnings.cached(db, a.provider, a.symbol, earnings.HIST_SOURCE, earnings.HIST_TTL)
-    today = date.today()
-    try:
-        bars = get_bars(db, a.provider, a.symbol, today - timedelta(days=365 * 11), today)
-    except (DataProviderError, KeyError, ValueError) as e:
-        raise HTTPException(502, f"시세 조회 실패: {e}") from e
-    if not bars:
-        raise HTTPException(502, "시세 없음")
-    closes = [(b.date, b.close) for b in bars]
+    data, hist, closes = company_data(db, a.provider, a.symbol)
     price = closes[-1][1]
     v = valuation(price, data, None, "+1y")
     est = data.get("estimate") or {}

@@ -1,8 +1,8 @@
 # 2027년 귀속 세법 수치 (2026-12 국회 통과분 반영). 코드에 박지 않고 여기서만 관리.
 # verified: official (국세청, 재정경제부, 법령 원문 확인) / secondary (언론, 증권사 자료로 확인) / false (미확인)
-# 지방소득세 포함 세율로 저장 (국세 x 1.1). 확인일: 2026-12-15
+# 지방소득세 포함 세율로 저장 (국세 x 1.1). 확인일: 2026-12-16
 year: 2027
-checked: 2026-12-15
+checked: 2026-12-16
 
 pension:  # 연금저축 + IRP 세액공제 (소득세법 59조의3)
   verified: official
@@ -20,21 +20,78 @@ pension:  # 연금저축 + IRP 세액공제 (소득세법 59조의3)
   withdrawal_separate_threshold: 15000000  # 사적연금 연 1,500만 초과 시 종합과세 또는 16.5% 분리과세 선택
   withdrawal_separate_rate: 0.165
   non_pension_withdrawal_rate: 0.165  # 연금외 수령 (기타소득)
+  annual_pay_limit: 18000000          # 연금저축 + IRP 로 1년에 넣을 수 있는 돈 (공제 한도와 다름)
+  receive_age: 55                     # 연금 수령 시작 나이
+  receive_years: 5                    # 가입 후 최소 기간
   sources:
     - {name: "국세청 연금계좌 세액공제", url: "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7875", level: official}
     - {name: "국세청 연금소득", url: "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7888", level: official}
+    - {name: "소득세법 제59조의3 (2026-07-01 시행)", url: "https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=280405&efYd=20260701", level: official}
+    - {name: "금융감독원 연금저축 개요", url: "https://fss.or.kr/fss/main/contents.do?menuNo=200974", level: official}
+
+irp:  # 개인형퇴직연금에만 있는 조건 (한도와 공제율은 pension)
+  verified: official
+  partial_withdrawal: "집 구입, 전세금, 6개월 이상 요양 등 법에 정한 이유만"
+  note: "그 밖의 이유로 꺼내려면 계좌 전체를 해지 (환급받은 돈과 수익에 16.5%)"
+  sources:
+    - {name: "금융감독원 IRP 해지 안내", url: "https://www.fss.or.kr/fss/lifeplan/bnacCncltn/list.do?menuNo=200956", level: official}
+    - {name: "금융감독원 IRP 가입 안내", url: "https://www.fss.or.kr/fss/lifeplan/bnacJoin/list.do?menuNo=200954", level: official}
+
+irp_assets:
+  verified: secondary                 # 감독규정 원문은 확인 못 함
+  risky_limit: 0.70                   # 주식형 펀드, ETF 등을 담을 수 있는 비율
+  sources:
+    - {name: "KB 연금저축펀드와 IRP 비교", url: "https://kbthink.com/year-end-tax/pension-savings-vs-irp.html", level: secondary}
+
+salary_tax:  # 직장인 결정세액 어림 계산 (적립 계획에서 환급 상한을 가늠하는 용도)
+  verified: false                     # 2026년 시행본과 같은 값. 2027년 시행본 공포 뒤 다시 확인
+  deduction:                          # 근로소득공제 [총급여 상한, 율, 기본액, 시작]
+    - [5000000, 0.70, 0, 0]
+    - [15000000, 0.40, 3500000, 5000000]
+    - [45000000, 0.15, 7500000, 15000000]
+    - [100000000, 0.05, 12000000, 45000000]
+    - [null, 0.02, 14750000, 100000000]
+  deduction_limit: 20000000
+  brackets:                           # 기본세율 [과세표준 상한, 율, 기본액, 시작]
+    - [14000000, 0.06, 0, 0]
+    - [50000000, 0.15, 840000, 14000000]
+    - [88000000, 0.24, 6240000, 50000000]
+    - [150000000, 0.35, 15360000, 88000000]
+    - [300000000, 0.38, 37060000, 150000000]
+    - [500000000, 0.40, 94060000, 300000000]
+    - [1000000000, 0.42, 174060000, 500000000]
+    - [null, 0.45, 384060000, 1000000000]
+  credit:                             # 근로소득 세액공제 [산출세액 상한, 율, 기본액, 시작]
+    - [1300000, 0.55, 0, 0]
+    - [null, 0.30, 715000, 1300000]
+  credit_caps:                        # 그 한도 [총급여 상한, 한도, 감소율, 시작, 최소]
+    - [33000000, 740000, 0, 0, 740000]
+    - [70000000, 740000, 0.008, 33000000, 660000]
+    - [120000000, 660000, 0.5, 70000000, 500000]
+    - [null, 500000, 0.5, 120000000, 200000]
+  basic_deduction: 1500000            # 본인 1명
+  standard_credit: 130000
+  national_pension_rate: 0.05       # 본인 부담 (전체 10%의 절반)
+  national_pension_monthly_cap: 6590000  # 기준소득월액 상한 (2026-07 ~ 2027-06)
+  note: "혼자 사는 직장인 기준. 카드, 보험료, 월세 공제는 반영하지 않아 실제 결정세액은 더 적을 수 있음"
+  sources:
+    - {name: "국세청 근로소득공제", url: "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7871", level: official}
+    - {name: "국세청 세율", url: "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?mi=2227&cntntsId=7667", level: official}
+    - {name: "국세청 근로소득 세액공제", url: "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?mi=6594&cntntsId=7875", level: official}
+    - {name: "국민연금공단 보험료율", url: "https://www.nps.or.kr/pnsinfo/ntpsklg/getOHAF0038M0.do", level: official}
 
 isa:  # 개인종합자산관리계좌 (조세특례제한법 91조의18)
   verified: official
   annual_limit: 20000000              # 미납입분 다음 해로 이월
   total_limit: 100000000
   min_years: 3                        # 의무가입기간
+  min_age: 19                         # 직전 연도 근로소득이 있으면 15세부터
   tax_free_general: 2000000           # 비과세 한도 (일반형)
   tax_free_low_income: 4000000        # 서민형, 농어민형
   separate_tax_rate: 0.099            # 비과세 초과분 분리과세 (국세 9%)
   low_income_salary: 50000000         # 서민형: 총급여 이하
   low_income_comprehensive: 38000000  # 또는 종합소득금액 이하
-  note: "직전 3개 연도 중 금융소득종합과세 대상이었으면 가입 불가. 비과세 한도는 언론 자료로 확인 (보조 출처)"
+  note: "직전 3개 연도 중 금융소득종합과세 대상이었으면 가입 불가. 서민형은 가입하거나 연장하는 해의 직전 연도 소득으로 판단. 3년 전에도 낸 원금까지는 인출 가능, 원금을 넘겨 인출하면 해지로 보고 혜택 반납"
   productive_isa:                     # 생산적금융 ISA (조특법 91조의29 신설, 2027-01-01 이후 가입, 연장분)
     verified: secondary
     annual_limit: 20000000
@@ -44,6 +101,7 @@ isa:  # 개인종합자산관리계좌 (조세특례제한법 91조의18)
     note: "상품 출시는 2027년 하반기로 보도됨"
   sources:
     - {name: "재정경제부 2026 세법개정안 수정 (2026-09-01)", url: "https://law-tax.co.kr/downloads/mofe-tax-reform-2026-final-september.pdf", level: official}
+    - {name: "조세특례제한법 제91조의18 (2026-09-18 시행)", url: "https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=284389&efYd=20260918", level: official}
 
 overseas_stock:  # 해외주식 양도소득세
   verified: official

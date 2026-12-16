@@ -9,7 +9,14 @@ from sqlalchemy import select
 
 from laughtale.api.routers.accounts import visible_asset
 from laughtale.auth.deps import CurrentUser, SessionDep
-from laughtale.db.models import Account, JournalEntry, PoneglyphRecord, Transaction
+from laughtale.db.models import (
+    Account,
+    JournalEntry,
+    PoneglyphRecord,
+    SavingDeposit,
+    TaxProfile,
+    Transaction,
+)
 from laughtale.poneglyph import Page
 
 router = APIRouter(prefix="/records", tags=["records"])
@@ -134,6 +141,9 @@ def export_all(user: CurrentUser, db: SessionDep):
                           "name": t.asset.name, "class": t.asset.asset_class, "currency": t.asset.currency},
                           "date": t.trade_date.isoformat(), "kind": t.kind, "quantity": t.quantity, "price": t.price,
                           "amount": t.amount, "fee": t.fee, "tax": t.tax, "fx_rate": t.fx_rate, "memo": t.memo} for t in txs],
+        "saving_plan": db.scalar(select(TaxProfile.plan).where(TaxProfile.user_id == user.id)),
+        "saving_deposits": [{"month": d.month, "bucket": d.bucket, "amount": d.amount}
+                            for d in db.scalars(select(SavingDeposit).where(SavingDeposit.user_id == user.id).order_by(SavingDeposit.month))],
         "journal": [_out(e).model_dump(mode="json") for e in db.scalars(select(JournalEntry).where(JournalEntry.user_id == user.id))],
         "poneglyph": [{"kind": r.kind, "asof": r.asof.isoformat(), "spec": r.spec}
                       for r in db.scalars(select(PoneglyphRecord).where(PoneglyphRecord.user_id == user.id))],

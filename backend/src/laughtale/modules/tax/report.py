@@ -11,7 +11,7 @@ from laughtale.core.types import AccountType
 from laughtale.db.models import Account, Asset, Transaction
 from laughtale.modules.portfolio.service import Holding
 from laughtale.modules.tax.classify import GENERAL_ACCOUNT_TAX, LABEL, TaxClass, classify
-from laughtale.modules.tax.engine import load_rules, pension_rate, pension_tax_credit
+from laughtale.modules.tax.engine import estimate_tax, load_rules, pension_rate, pension_tax_credit
 
 TAX_ADVANTAGED = {AccountType.ISA, AccountType.IRP, AccountType.PENSION_SAVINGS}
 PENSION = {AccountType.IRP, AccountType.PENSION_SAVINGS}
@@ -23,6 +23,7 @@ class Profile:
     gross_salary: float | None = None
     comprehensive_income: float | None = None
     salary_only: bool = True
+    decided_tax: float | None = None  # 결정세액 (적립 계획에서 입력, 지방세 제외)
 
 
 # ---------- 선입선출 양도차익 ----------
@@ -123,7 +124,8 @@ def _general(accounts: dict[int, Account]) -> set[int]:
 
 
 def build_report(year: int, txs: list[Transaction], accounts: dict[int, Account], assets: dict[int, Asset],
-                 holdings: list[Holding], profile: Profile, today: date | None = None) -> TaxReport:
+                 holdings: list[Holding], profile: Profile, today: date | None = None,
+                 deposits: dict[tuple[str, str], float] | None = None) -> TaxReport:
     today = today or date.today()
     rules = load_rules(year)
     ov, dv, pen, isa_r = rules["overseas_stock"], rules["dividend"], rules["pension"], rules["isa"]
@@ -161,24 +163,35 @@ def build_report(year: int, txs: list[Transaction], accounts: dict[int, Account]
                       note="일반 계좌 기준 세전 금액. 국내 상장 기타 ETF 매매차익 포함"))
 
     # 3) 연금 세액공제
-    ps = sum(_contrib(a, year) for a in accounts.values() if a.account_type == AccountType.PENSION_SAVINGS)
-    irp = sum(_contrib(a, year) for a in accounts.values() if a.account_type == AccountType.IRP)
+    ps, ps_guess, _ = pension_paid(AccountType.PENSION_SAVINGS, accounts.values(), year, txs, deposits)
+    irp, irp_guess, _ = pension_paid(AccountType.IRP, accounts.values(), year, txs, deposits)
     has_pension = any(a.account_type in PENSION for a in accounts.values())
     pc = pension_tax_credit(ps, irp, profile.gross_salary, year, profile.comprehensive_income, profile.salary_only)
     pen_action = ""
-    if pc.room_left > 0 and today.year == year:
+    # 낼 세금보다 많이 돌려받을 수는 없음. 총급여나 결정세액을 모르면 한도 그대로
+    room, capped = pc.room_left, False
+    tax_cap = profile.decided_tax
+    if tax_cap is None and profile.gross_salary and profile.salary_only:
+        tax_cap = estimate_tax(profile.gross_salary, rules)
+    if tax_cap is not None:
+        useful = max(0.0, tax_cap * 1.1 - pc.credit) / pc.rate
+        room, capped = min(room, useful), useful < room
+    if room > 0 and today.year == year:
         where = "연금저축" if pc.room_pension_savings > 0 else "IRP"
-        pen_action = f"12월 31일까지 {where} 등에 {pc.room_left:,.0f}원 더 넣으면 세액공제 {pc.room_left * pc.rate:,.0f}원 추가"
+        pen_action = f"12월 31일까지 {where} 등에 {room:,.0f}원 더 넣으면 세액공제 {room * pc.rate:,.0f}원 추가"
+        if capped:
+            pen_action += " (낼 세금 어림값까지)"
     if profile.gross_salary is None and profile.comprehensive_income is None:
         notes.append("총급여를 입력하면 연금 공제율(16.5% 또는 13.2%)을 정확히 계산. 지금은 낮은 공제율로 계산")
     if has_pension or ps or irp:
         items.append(Item("pension", "연금 세액공제 납입", used=ps + irp, limit=pen["combined_limit"], action=pen_action,
-                          saving=round(pc.room_left * pc.rate) if today.year == year else 0.0,
-                          note=f"공제율 {pc.rate * 100:.1f}%, 올해 공제 예상 {pc.credit:,.0f}원"))
+                          saving=round(room * pc.rate) if today.year == year else 0.0,
+                          note=f"공제율 {pc.rate * 100:.1f}%, 올해 공제 예상 {min(pc.credit, pc.credit if tax_cap is None else tax_cap * 1.1):,.0f}원"
+                               + (". 납입액을 적지 않아 매수 금액과 넣었음 표시로 계산" if ps_guess or irp_guess else "")))
     elif today.year == year:
         items.append(Item("pension", "연금 세액공제 납입", used=0.0, limit=pen["combined_limit"],
-                          action=f"연금저축, IRP 계좌가 없음. 연 {pen['combined_limit']:,.0f}원까지 세액공제 가능",
-                          saving=round(pen["combined_limit"] * pc.rate)))
+                          action=f"연금저축, IRP 계좌가 없음. 연 {room:,.0f}원까지 세액공제 효과" + (" (낼 세금 어림값 기준)" if capped else ""),
+                          saving=round(room * pc.rate)))
 
     # 4) ISA
     isa_rows = []
@@ -221,8 +234,32 @@ def is_rule_set_verified(rules: dict) -> bool:
     return all(v.get("verified") in ("official", "secondary", True) for v in sections)
 
 
-def _contrib(a: Account, year: int) -> float:
-    return float(((a.meta or {}).get("contributions") or {}).get(str(year), 0.0))
+def paid_in_year(a: Account, year: int, txs: list) -> tuple[float, bool]:
+    """그해 납입액과 어림 여부. 직접 적은 값이 우선, 없으면 그 계좌에서 산 금액으로 어림."""
+    typed = ((a.meta or {}).get("contributions") or {}).get(str(year))
+    if typed is not None:
+        return float(typed), False
+    bought = sum((t.quantity * t.price + (t.fee or 0)) * (t.fx_rate or 1.0)
+                 for t in txs if t.account_id == a.id and t.kind == "buy" and t.trade_date.year == year)
+    return bought, bought > 0
+
+
+def pension_paid(kind: str, accounts, year: int, txs: list, deposits: dict[tuple[str, str], float] | None = None) -> tuple[float, bool, bool]:
+    """그 종류 계좌의 그해 납입액, 어림 여부, 직접 적은 값 여부. 절세와 적립 계획이 함께 씀.
+
+    deposits: {(달 '2026-12', 계좌 종류): 금액} '넣었음' 표시. 같은 달에 산 금액과 겹치므로 더하지 않고 큰 쪽을 씀.
+    절세 화면에 그해 납입액을 직접 적었으면 그 값이 우선.
+    """
+    mine = [a for a in accounts if a.account_type == kind]
+    rows = [(a, *paid_in_year(a, year, txs)) for a in mine]
+    if any(((a.meta or {}).get("contributions") or {}).get(str(year)) is not None for a in mine):
+        return sum(r[1] for r in rows), any(r[2] for r in rows), True
+    ids, total = {a.id for a in mine}, 0.0
+    for m in range(1, 13):
+        bought = sum((t.quantity * t.price + (t.fee or 0)) * (t.fx_rate or 1.0) for t in txs
+                     if t.account_id in ids and t.kind == "buy" and (t.trade_date.year, t.trade_date.month) == (year, m))
+        total += max(bought, (deposits or {}).get((f"{year}-{m:02d}", kind), 0.0))
+    return total, total > 0, False
 
 
 def _harvest(ff: FifoResult, holdings: list[Holding], accounts, assets, general, tclass, net: float,

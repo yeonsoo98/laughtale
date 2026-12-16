@@ -1,17 +1,39 @@
 """가치평가 API: 한 종목 분석 (가정 조절), 여러 종목 비교, 결과 기록 저장."""
 
+import re
 from dataclasses import asdict
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from laughtale.api.routers.watch import company_data
 from laughtale.auth.deps import CurrentUser, SessionDep
 from laughtale.data.fundamentals.base import FundamentalsError
 from laughtale.db.models import PoneglyphRecord
+from laughtale.modules.backtest.service import currency_of
 from laughtale.modules.valuation import onepage
 from laughtale.modules.valuation.service import Assumptions, analyze, compare
+from laughtale.modules.watch.board import valuation as eps_valuation
+from laughtale.modules.watch.easy import judge
+from laughtale.modules.watch.multiples import per_band
 
 router = APIRouter(prefix="/valuation", tags=["valuation"])
+
+
+@router.get("/easy")
+def easy(provider: Literal["yahoo", "krx", "upbit"], symbol: str, _: CurrentUser, db: SessionDep):
+    """지금 가격이 적당한지: 과거 이 회사가 받던 가격 범위와 비교."""
+    if not re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", symbol):
+        raise HTTPException(422, "종목 코드 확인 필요")
+    if provider == "upbit":
+        return judge(0, None, None, {})
+    data, hist, closes = company_data(db, provider, symbol)
+    ccy, price = currency_of(f"{provider}:{symbol}"), closes[-1][1]
+    band = per_band(hist.get("eps") or [], closes, ccy)
+    est = (data.get("estimate") or {}).get("+1y") or {}
+    return {"price": price, "currency": ccy, "price_date": closes[-1][0].isoformat(), "from": band.get("from"), "analysts": est.get("n"),
+            **judge(price, eps_valuation(price, data, None, "+1y")["eps_ttm"], est.get("avg"), band)}
 
 
 class AnalyzeIn(BaseModel):

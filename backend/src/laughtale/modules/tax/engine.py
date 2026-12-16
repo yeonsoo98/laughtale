@@ -68,3 +68,27 @@ def overseas_capital_gains_tax(net_gain: float, year: int = 2026) -> float:
     """해외주식 연간 순양도차익(원화) → 양도세 (지방세 포함)."""
     r = load_rules(year)["overseas_stock"]
     return round(max(0.0, net_gain - r["basic_deduction"]) * r["rate"])
+
+
+def _bracket(x: float, table: list) -> float:
+    """[[상한 또는 null, 율, 기본액, 시작]] → 금액."""
+    for upper, rate, base, start in table:
+        if upper is None or x <= upper:
+            return base + (x - start) * rate
+    raise ValueError("구간표 오류")
+
+
+def estimate_tax(salary: float, rules: dict) -> float:
+    """혼자 사는 직장인 기준 결정세액 어림값 (국세). 카드, 보험, 월세 등 다른 공제는 모르므로 실제는 더 적을 수 있음."""
+    r = rules["salary_tax"]
+    if salary <= 0:
+        return 0.0
+    earned = salary - min(_bracket(salary, r["deduction"]), r["deduction_limit"])
+    pension = min(salary, r["national_pension_monthly_cap"] * 12) * r["national_pension_rate"]
+    tax = _bracket(max(0.0, earned - r["basic_deduction"] - pension), r["brackets"])
+    credit = _bracket(tax, r["credit"])
+    for upper, top, slope, start, floor in r["credit_caps"]:
+        if upper is None or salary <= upper:
+            credit = min(credit, max(floor, top - (salary - start) * slope))
+            break
+    return max(0.0, tax - credit - r["standard_credit"])

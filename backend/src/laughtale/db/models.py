@@ -215,3 +215,18 @@ class TaxProfile(TimestampMixin, Base):
     birth_year: Mapped[int | None] = mapped_column()
     # {"2026": {"gross_salary": 60000000, "comprehensive_income": null, "salary_only": true}}
     years: Mapped[dict] = mapped_column(JSON, default=dict)
+    # 매달 적립 계획 (원): salary, decided_tax, pension_savings, isa, irp, general
+    plan: Mapped[dict | None] = mapped_column(JSON)
+
+
+class SavingDeposit(TimestampMixin, Base):
+    """매달 '넣었음' 표시. 거래를 입력하지 않아도 달마다 계좌 종류별로 넣은 금액을 남김."""
+
+    __tablename__ = "saving_deposits"
+    __table_args__ = (UniqueConstraint("user_id", "month", "bucket", name="uq_deposit_user_month_bucket"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    month: Mapped[str] = mapped_column(String(7))  # 2026-12
+    bucket: Mapped[str] = mapped_column(String(20))  # pension_savings, isa, irp, general
+    amount: Mapped[float] = mapped_column(Float)  # 원
