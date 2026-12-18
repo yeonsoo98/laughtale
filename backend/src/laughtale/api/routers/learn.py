@@ -15,9 +15,14 @@ from laughtale.data.panel import load_panel, name_of
 from laughtale.data.prices import get_bars
 from laughtale.data.providers.datagokr import GOLD
 from laughtale.data.registry import get_provider
+from laughtale.modules.macro.bond import approx_change, durations
+from laughtale.modules.macro.bond import price as bond_price
 from laughtale.modules.macro.premium import PAIRS, series, summary
-from laughtale.modules.tax.engine import load_rules
+from laughtale.modules.portfolio.allocation import allocation_class
+from laughtale.modules.portfolio.valuation import load_portfolio
+from laughtale.modules.tax.engine import is_verified, load_rules
 from laughtale.modules.tax.gold import compare
+from laughtale.modules.tax.irp import Item, mix
 
 public = APIRouter(prefix="/public", tags=["learn"])
 KST = ZoneInfo("Asia/Seoul")
@@ -110,3 +115,99 @@ def kimchi_premium(_: CurrentUser, db: SessionDep, days: int = 365):
             item["unavailable"] = "공공데이터포털 키가 있어야 KRX 금 시세를 받음"
         out.append(item)
     return {"pairs": out, "note": "개인 확인용. 업비트, Coinbase, Yahoo 시세는 상업 이용 조건이 맞지 않아 공개 서비스 전 교체 예정"}
+
+
+# ---------- 금리 ----------
+RATES = {  # 화면에 쓰는 금리. 키: (provider, symbol, 이름, 출처)
+    "UST3M": ("fedboard", "UST3M", "미국 국채 3개월", "연준 H.15"),
+    "UST2Y": ("fedboard", "UST2Y", "미국 국채 2년", "연준 H.15"),
+    "UST10Y": ("fedboard", "UST10Y", "미국 국채 10년", "연준 H.15"),
+    "UST30Y": ("fedboard", "UST30Y", "미국 국채 30년", "연준 H.15"),
+    "KTB3Y": ("ecos", "817Y002/010200000", "국고채 3년", "한국은행 ECOS"),
+    "KTB10Y": ("ecos", "817Y002/010210000", "국고채 10년", "한국은행 ECOS"),
+}
+
+
+def _thin(points: list[dict], years: int) -> list[dict]:
+    """긴 기간은 주 1회 값만 (화면에 충분, 응답 작게)."""
+    if years <= 3:
+        return points
+    out, last = [], None
+    for p in points:
+        wk = date.fromisoformat(p["date"]).isocalendar()[:2]
+        if wk != last:
+            out.append(p)
+            last = wk
+    if points and out[-1] is not points[-1]:
+        out.append(points[-1])
+    return out
+
+
+@public.get("/rates")
+def rates(db: SessionDep, keys: str = "UST2Y,UST10Y", years: int = 5):
+    """일별 금리 (%, 연). 키가 없는 출처(국고채는 ECOS 키)는 unavailable 로."""
+    years = max(1, min(years, 50))
+    start = date.today() - timedelta(days=365 * years + 7)
+    out, missing = [], []
+    for k in [x.strip() for x in keys.split(",") if x.strip()][:6]:
+        if k not in RATES:
+            raise HTTPException(422, f"모르는 금리: {k}")
+        prov, sym, name, src = RATES[k]
+        if not get_provider(prov).is_available():
+            missing.append({"key": k, "name": name, "why": f"{src} 키가 있어야 받음"})
+            continue
+        try:
+            bars = get_bars(db, prov, sym, start)
+        except (DataProviderError, KeyError) as e:
+            missing.append({"key": k, "name": name, "why": f"받지 못함: {e}"})
+            continue
+        pts = [{"date": b.date.isoformat(), "value": b.close} for b in bars if b.date >= start]
+        out.append({"key": k, "name": name, "source": src, "asof": pts[-1]["date"] if pts else None, "points": _thin(pts, years)})
+    return {"series": out, "unavailable": missing}
+
+
+# ---------- IRP 위험자산 비율 (로그인) ----------
+@router.get("/irp-mix")
+def irp_mix(user: CurrentUser, db: SessionDep):
+    v = load_portfolio(db, user.id)
+    items = [Item(name=v.assets[h.asset_id].name or v.assets[h.asset_id].symbol, cls=allocation_class(v.assets[h.asset_id]),
+                  currency=v.assets[h.asset_id].currency, value=h.value_krw)
+             for h in v.holdings if h.quantity > 0 and v.accounts[h.account_id].account_type == "irp"]
+    rules = load_rules(date.today().year)
+    return mix(items, rules) | {"checked": is_verified(rules["irp_assets"]), "sources": rules["irp_assets"].get("sources", [])}
+
+
+# ---------- 채권 ----------
+@public.get("/bond/calc")
+def bond_calc(coupon: float = 0.03, ytm: float = 0.03, years: float = 10, dy: float = 0.01):
+    """채권 값, 듀레이션, 금리가 dy 변할 때 가격 변화 (어림과 정확한 값). 연 2회 이자 (국고채와 같음)."""
+    if not (0 <= coupon <= 0.2 and -0.01 <= ytm <= 0.2 and 0.5 <= years <= 50 and -0.05 <= dy <= 0.05):
+        raise HTTPException(422, "범위를 벗어남")
+    d = durations(coupon, ytm, years)
+    after = bond_price(coupon, ytm + dy, years)
+    by_years = []
+    for y in (1, 3, 5, 10, 20, 30):
+        dd = durations(coupon, ytm, y)
+        by_years.append({"years": y, "modified": dd["modified"], "change": bond_price(coupon, ytm + dy, y) / dd["price"] - 1})
+    return {"price": d["price"], "macaulay": d["macaulay"], "modified": d["modified"], "convexity": d["convexity"],
+            "after": after, "exact": after / d["price"] - 1, "approx": approx_change(d["modified"], dy),
+            "approx_convex": approx_change(d["modified"], dy, d["convexity"]), "by_years": by_years}
+
+
+BOND_ETFS = ["yahoo:SHY", "yahoo:IEF", "yahoo:TLT"]
+
+
+@public.get("/bond/etfs")
+def bond_etfs(db: SessionDep):
+    """만기가 다른 미국 국채 ETF 세 개의 해마다 수익률 (달러, 배당 다시 투자). 실제 시세."""
+    end = date.today()
+    try:
+        df, notes = load_panel(db, BOND_ETFS, date(end.year - 11, 12, 1), end, "USD")
+    except ValueError as e:
+        raise HTTPException(503, str(e)) from e
+    yearly = df.resample("YE").last()
+    rets = yearly.pct_change().dropna(how="all")
+    rows = [{"year": int(ix.year), **{k.split(":")[1]: (None if pd.isna(v) else float(v)) for k, v in r.items()}}
+            for ix, r in rets.iterrows()]
+    return {"names": {k.split(":")[1]: name_of(k) for k in BOND_ETFS}, "rows": rows, "asof": df.index[-1].date().isoformat(),
+            "partial_year": end.year, "notes": notes}

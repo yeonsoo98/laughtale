@@ -38,10 +38,14 @@ irp:  # 개인형퇴직연금에만 있는 조건 (한도와 공제율은 pensio
     - {name: "금융감독원 IRP 가입 안내", url: "https://www.fss.or.kr/fss/lifeplan/bnacJoin/list.do?menuNo=200954", level: official}
 
 irp_assets:
-  verified: secondary                 # 감독규정 원문은 확인 못 함
-  risky_limit: 0.70                   # 주식형 펀드, ETF 등을 담을 수 있는 비율
+  verified: official                  # 근퇴법 시행규칙 제10조 1항 2호 (시행 2022-07-12), 퇴직연금감독규정 제11조 (2023-11-16). 확인일 2026-12-18
+  risky_limit: 0.70                   # 가입자별 전체 적립금의 100분의 70 까지 위험자산
+  safe_equity_below: 0.50             # 주식 투자한도 50% 미만 증권형 펀드는 한도 밖 (감독규정 제11조 1항)
+  no_direct_stock: true               # 상장주식 직접투자 불가 (감독규정 제11조 2항 1호)
+  no_leverage_inverse: true           # 파생 위험평가액 40% 초과 펀드(레버리지, 인버스) 불가 (감독규정 제9조 1항 2호 마목)
   sources:
-    - {name: "KB 연금저축펀드와 IRP 비교", url: "https://kbthink.com/year-end-tax/pension-savings-vs-irp.html", level: secondary}
+    - {name: "근로자퇴직급여 보장법 시행규칙 제10조", url: "https://www.law.go.kr/법령/근로자퇴직급여보장법시행규칙/제10조", level: official}
+    - {name: "퇴직연금감독규정 제9조, 제11조", url: "https://www.law.go.kr/행정규칙/퇴직연금감독규정", level: official}
 
 salary_tax:  # 직장인 결정세액 어림 계산 (적립 계획에서 환급 상한을 가늠하는 용도)
   verified: false                     # 2026년 시행본과 같은 값. 2027년 시행본 공포 뒤 다시 확인

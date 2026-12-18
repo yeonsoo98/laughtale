@@ -7,6 +7,12 @@ export const CONCEPTS: Concept[] = [
   { id: "fx-effect", group: "환율", title: "환율과 해외 투자 수익", one: "해외 주식의 원화 수익은 주가 몫과 환율 몫으로 나뉨", related: ["usdkrw"] },
   { id: "fx-hedge", group: "환율", title: "환노출과 환헤지(H)", one: "같은 미국 주식 ETF 도 이름 끝 (H) 하나로 결과가 달라짐", related: ["usdkrw"] },
   { id: "kimchi-premium", group: "환율", title: "김치프리미엄", one: "같은 비트코인, 금이 국내에서 몇 % 비싸게 거래되는지", related: ["usdkrw", "gold"] },
+  { id: "bond-basics", group: "채권", title: "채권이란", one: "나라나 회사에 돈을 빌려주고 정해진 이자와 원금을 받는 증서", related: ["ktb10y", "ust10y"] },
+  { id: "bond-price", group: "채권", title: "금리와 채권 가격", one: "금리가 오르면 이미 있는 채권 값은 내려감", related: ["ust10y", "ktb10y"] },
+  { id: "duration", group: "채권", title: "듀레이션", one: "금리가 1%p 움직일 때 채권 값이 몇 % 움직이는지", related: ["ust10y"] },
+  { id: "bond-etf", group: "채권", title: "채권 ETF 고르기", one: "만기가 길수록 더 크게 흔들림: 2022년 장기채 -31%", related: ["ust10y"] },
+  { id: "rates-read", group: "채권", title: "국채 금리 읽기", one: "3년, 10년 국채 금리가 뜻하는 것과 보는 곳", related: ["ktb10y", "ust10y", "ust2y"] },
+  { id: "irp-bond", group: "채권", title: "IRP 70% 규칙과 채권", one: "IRP 는 위험자산을 70%까지, 나머지 30%는 안전자산으로", related: [] },
 ];
 
 export const GROUPS = [...new Set(CONCEPTS.map((c) => c.group))];
