@@ -4,6 +4,7 @@ import { RuleBoard } from "../components/RuleBoard";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { wonCompact as w } from "../poneglyph/format";
+import { CONCEPTS, GROUPS } from "../lib/concepts";
 
 type N = {
   year: number; checked: string; pension_limit: number; combined_limit: number; rate_low: number; rate_high: number; salary_line: number; early_rate: number;
@@ -57,8 +58,8 @@ export default function Learn() {
   const all = n ? topics(n) : [];
   return (
     <section className="learn">
-      <h2>쉬운 설명</h2>
-      <p className="muted">내 연봉 기준으로 계좌 세 가지를 비교하고, 궁금한 것만 아래에서 펼쳐 보기</p>
+      <h2>배우기</h2>
+      <p className="muted">내 연봉 기준으로 계좌 세 가지를 비교하고, 궁금한 개념은 한 쪽씩 읽어 보기</p>
       {error && <div className="error">{error}</div>}
       <h3 className="learn-group">계좌 기준 한눈에</h3>
       <div className="card" style={{ padding: "26px 28px" }}><RuleBoard cta={<Link className="btn" to={user ? "/plan" : "/signup"}>내 계획 세우기</Link>} /></div>
@@ -75,6 +76,14 @@ export default function Learn() {
                 <div className="learn-start"><h4>시작은 이렇게</h4><p>{t.start}</p></div>
               </div>
             </details>
+          ))}</div>
+        </div>
+      ))}
+      {GROUPS.map((g) => (
+        <div key={g}>
+          <h3 className="learn-group">{g}</h3>
+          <div className="card learn-concepts">{CONCEPTS.filter((c) => c.group === g).map((c) => (
+            <Link key={c.id} to={`/learn/${c.id}`}><b>{c.title}</b><span>{c.one}</span></Link>
           ))}</div>
         </div>
       ))}

@@ -33,6 +33,7 @@ class AccountType(StrEnum):
     ISA = "isa"
     IRP = "irp"
     PENSION_SAVINGS = "pension_savings"  # 연금저축
+    KRX_GOLD = "krx_gold"  # KRX 금현물 계좌 (증권사 금 전용 계좌, 수량은 g)
     CRYPTO = "crypto"  # 거래소
     OTHER = "other"
 

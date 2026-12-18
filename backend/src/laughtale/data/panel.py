@@ -43,7 +43,7 @@ def to_base_currency(series: dict[str, pd.Series], currencies: dict[str, str], f
     return panel
 
 
-KRW_PROVIDERS = {"krx", "upbit"}
+KRW_PROVIDERS = {"krx", "upbit", "datagokr", "ecos"}
 
 
 def name_of(key: str) -> str:

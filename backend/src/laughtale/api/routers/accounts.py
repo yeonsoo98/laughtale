@@ -78,7 +78,7 @@ def get_or_create_asset(db: Session, body: AssetIn, user_id: int) -> Asset:
             p = get_provider(body.provider)
         except KeyError as e:
             raise HTTPException(400, str(e)) from e
-        market = body.market or {"krx": Market.KRX, "upbit": Market.UPBIT}.get(body.provider, Market.US)
+        market = body.market or {"krx": Market.KRX, "datagokr": Market.KRX, "upbit": Market.UPBIT}.get(body.provider, Market.US)
         currency = body.currency
         if not currency:
             currency = p.currency(body.symbol) if hasattr(p, "currency") else "KRW"
@@ -105,6 +105,9 @@ def _rank(nq: str, name: str, symbol: str, extra: tuple[str, ...] = ()) -> int |
     return None
 
 
+KRW_ALIAS = {"krx", "datagokr"}  # 내장 목록 중 원화 종목의 출처
+
+
 def local_hits(db: Session, q: str, provider: str | None = None) -> list[tuple[int, Instrument]]:
     """내장 한글 목록과 등록된 종목 (DB 만, 빠름)."""
     nq = norm(q)
@@ -114,8 +117,8 @@ def local_hits(db: Session, q: str, provider: str | None = None) -> list[tuple[i
             continue
         r = _rank(nq, name, sym, extra)
         if r is not None:
-            out.append((r, Instrument(symbol=sym, name=name, asset_class=cls, market=Market.KRX if prov == "krx" else Market.US,
-                                      currency="KRW" if prov == "krx" else "USD", provider=prov)))
+            out.append((r, Instrument(symbol=sym, name=name, asset_class=cls, market=Market.KRX if prov in KRW_ALIAS else Market.US,
+                                      currency="KRW" if prov in KRW_ALIAS else "USD", provider=prov)))
     for a in db.scalars(select(Asset).where(Asset.provider != MANUAL)):
         if provider and a.provider != provider:
             continue

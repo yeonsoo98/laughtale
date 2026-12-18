@@ -24,11 +24,12 @@ const Account = lazy(() => import("./pages/Account"));
 const Plan = lazy(() => import("./pages/Plan"));
 const Learn = lazy(() => import("./pages/Learn"));
 const Try = lazy(() => import("./pages/Try"));
+const LearnTopic = lazy(() => import("./pages/LearnTopic"));
 
 type Item = { to: string; label: string; icon: IconName };
 const NAV: { group: string; items: Item[] }[] = [
   { group: "모으기", items: [{ to: "/", label: "홈", icon: "home" }, { to: "/plan", label: "적립 계획", icon: "target" }, { to: "/portfolio", label: "계좌, 거래", icon: "wallet" }, { to: "/tax", label: "절세", icon: "receipt" }, { to: "/records", label: "기록", icon: "note" }] },
-  { group: "알아보기", items: [{ to: "/learn", label: "쉬운 설명", icon: "book" }, { to: "/try", label: "매달 모았다면", icon: "chart" }, { to: "/valuation", label: "적정주가 확인", icon: "scale" }, { to: "/watch", label: "관심 종목", icon: "star" }, { to: "/market", label: "시세 차트", icon: "candle" }] },
+  { group: "알아보기", items: [{ to: "/learn", label: "배우기", icon: "book" }, { to: "/try", label: "매달 모았다면", icon: "chart" }, { to: "/valuation", label: "적정주가 확인", icon: "scale" }, { to: "/watch", label: "관심 종목", icon: "star" }, { to: "/market", label: "시세 차트", icon: "candle" }] },
 ];
 // 휴대폰 아래쪽 메뉴
 const TABS: Item[] = [{ to: "/", label: "홈", icon: "home" }, { to: "/plan", label: "계획", icon: "target" }, { to: "/portfolio", label: "거래", icon: "wallet" }, { to: "/learn", label: "배우기", icon: "book" }];
@@ -104,6 +105,7 @@ export default function App() {
           <Route element={<Open />}>
             <Route path="/try" element={<Try />} />
             <Route path="/learn" element={<Learn />} />
+            <Route path="/learn/:id" element={<LearnTopic />} />
           </Route>
           <Route element={<Layout />}>
             <Route path="/plan" element={<Plan />} />

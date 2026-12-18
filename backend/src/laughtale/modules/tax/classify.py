@@ -51,6 +51,8 @@ def classify(asset: Asset) -> TaxClass:
     name = (asset.name or "").lower()
     if cls == AssetClass.CRYPTO:
         return TaxClass.CRYPTO
+    if asset.provider == "datagokr" and cls == AssetClass.GOLD:
+        return TaxClass.GOLD_SPOT  # KRX 금시장 현물
     if asset.provider == "manual":
         if cls == AssetClass.GOLD:
             return TaxClass.GOLD_SPOT  # 수동 금은 KRX 금시장 현물로 가정

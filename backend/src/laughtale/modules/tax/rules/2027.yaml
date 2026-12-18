@@ -155,6 +155,40 @@ bond_gold:
   krx_gold_spot_tax_free: true        # KRX 금시장 금 현물 매매차익 비과세 (인출 시 부가세 10%)
   sources: []
 
+gold:  # 금 투자 방법별 세금, 수수료 (금에 투자한다면 어디서 사는 게 세금이 적은가). 확인일 2026-12-18
+  krx:  # KRX 금시장 금현물 세금 (증권사 금현물 계좌)
+    verified: official
+    gain_tax_free: true                # 장내 매매차익 양도소득세, 배당소득세 비과세 (소득세법 94조 열거 대상 아님, KRX 리플릿 Q4)
+    comprehensive_excluded: true       # 금융소득종합과세 대상 아님 (KRX 리플릿 Q4)
+    trade_vat_free: true               # 장내 거래 부가세 면제 (조특법 126조의7 1항 2호), 일몰 없음
+    withdraw_vat_rate: 0.10            # 실물 인출은 재화의 공급 (조특법 126조의7 4항)
+    withdraw_vat_base: average_cost    # 과세표준 = 이동평균 평균단가 x 인출 수량 (시행령 121조의7 9항). 시세가 아님
+    withdraw_unit_g: 100               # 100g 종목은 100g, 1kg 종목은 1kg 단위 (KRX 금시장 규정 안내)
+    sunset: null                       # 1항 면제에 적용기한 없음. 9항 관세 면제(2026-12-31)는 수입 사업자용이라 개인과 무관
+    sources:
+      - {name: "KRX 금시장 리플릿 (2023-12-26)", url: "https://open.krx.co.kr/contents/OPN/01/01050204/KRX_GOLD_Leaflet_20231226.pdf", level: official}
+      - {name: "조세특례제한법 제126조의7", url: "https://www.law.go.kr/법령/조세특례제한법/제126조의7", level: official}
+      - {name: "조세특례제한법 시행령 제121조의7", url: "https://www.law.go.kr/법령/조세특례제한법시행령/제121조의7", level: official}
+  fees:  # 수수료는 증권사, 상품마다 다름. 공식 출처(KRX)는 금액을 정하지 않아 대표 예시값
+    verified: false
+    krx_trade_fee_rate: 0.0015         # 증권사 온라인 매매 수수료 예시 (증권사 고시표)
+    krx_fee_vat: true                  # 증권사 고시표: 매매, 보관 수수료에 부가세 10% 별도
+    krx_fee_vat_rate: 0.10
+    krx_storage_rate: 0.00073          # 보관 수수료 하루 0.0002% x 365 (증권사 고시표 예시)
+    withdraw_fee_per_bar: 20000        # KRX 안내 "개당 2만원 내외"
+    etf_expense_ratio: 0.002           # 금 현물 ETF 1년 보수 예시 (화면에서 바꿀 수 있음)
+    etf_trade_fee_rate: 0.00015        # 증권사 온라인 주식 매매 수수료 예시
+  assumptions:
+    - "처음에 한 번 사서 기간 끝에 한 번 파는 경우"
+    - "금 ETF 는 KRX 금 현물과 같이 움직이고 보수만큼 덜 오른다고 가정"
+    - "금 ETF 매매차익은 실제 이익과 과세표준 기준가 상승분이 같다고 가정 (실제로는 둘 중 작은 쪽에 과세)"
+    - "연금저축은 55세 뒤 연금으로 받는 경우. 넣을 때 받는 세액공제는 이 표에 넣지 않음"
+    - "수수료, 보관료, 보수는 증권사와 상품마다 달라 대표 예시값을 씀"
+  sources:
+    - {name: "KRX 금시장 리플릿", url: "https://open.krx.co.kr/contents/OPN/01/01050204/KRX_GOLD_Leaflet_20231226.pdf", level: official}
+    - {name: "조세특례제한법 제126조의7", url: "https://www.law.go.kr/법령/조세특례제한법/제126조의7", level: official}
+    - {name: "조세특례제한법 시행령 제121조의7", url: "https://www.law.go.kr/법령/조세특례제한법시행령/제121조의7", level: official}
+    - {name: "조세특례제한법 제91조의18 (ISA)", url: "https://www.law.go.kr/법령/조세특례제한법/제91조의18", level: official}
 financial_investment_income_tax:     # 금융투자소득세
   verified: official
   status: "폐지 (2024-12-31 법률 제20615호)"

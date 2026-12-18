@@ -1,3 +1,4 @@
+import { GoldCompare } from "../components/GoldCompare";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AmountInput } from "../components/AmountInput";
 import { api } from "../lib/api";
@@ -72,6 +73,7 @@ export default function Tax() {
       {report && <Overseas r={report} />}
       {report && <Placements rows={report.placements} />}
       {report && report.isa.length > 0 && <IsaDetail rows={report.isa} />}
+      <div className="block"><h3>금에 투자한다면 어디서 사는 게 세금이 적은가</h3><p className="muted">금액, 기간, 가정 수익률을 바꾸면 세금과 수수료를 뺀 금액을 원 단위로 비교</p><GoldCompare /></div>
       <RulesTable year={year} />
     </section>
   );

@@ -70,3 +70,11 @@
 - 잠금 카운터를 Redis 로 (다중 프로세스)
 - 유료 데이터 라이선스 검토 (yfinance 등 비공식 데이터는 상업 서비스에 부적합)
 - 투자자문업 등록 여부 검토 (개별 종목 추천 기능을 유료로 제공하는 경우)
+
+# 배우기 (금융 개념)
+
+- 한 개념 한 쪽: `web/src/pages/learn/<id>.tsx`, 목록과 순서는 `web/src/lib/concepts.ts`. 주소 `/learn/<id>`, 로그인 없이 열림 (알아보기, 무료)
+- 같은 틀 `components/LearnPage.tsx`: 한 줄 정의, 그림, 내 돈과는, 숫자로 보기(바꿔 볼 수 있음), 조심할 점, 출처와 기준일. 확인 못 한 항목은 "확인 중"
+- 계산은 서버 순수 함수 (`modules/tax/gold.py` 등), 화면용 공개 API 는 `api/routers/learn.py` (`/api/public/...`, 입력 저장 안 함)
+- 금 비교의 세율은 `rules/<연도>.yaml` 의 gold.krx (공식 확인), 수수료는 gold.fees (증권사마다 달라 예시값, verified: false)
+

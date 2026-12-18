@@ -11,7 +11,7 @@ type Instrument = { symbol: string; name: string; asset_class: string; market: s
 type Tx = { id: number; account_id: number; account: string; asset: Asset; trade_date: string; kind: string; quantity: number; price: number; amount: number; fee: number; tax: number; fx_rate: number; memo: string };
 
 export const ACCOUNT_TYPES: [string, string][] = [
-  ["general", "일반"], ["isa", "ISA"], ["irp", "IRP"], ["pension_savings", "연금저축"], ["crypto", "코인 거래소"], ["other", "기타"],
+  ["general", "일반"], ["isa", "ISA"], ["irp", "IRP"], ["pension_savings", "연금저축"], ["krx_gold", "KRX 금현물"], ["crypto", "코인 거래소"], ["other", "기타"],
 ];
 const BROKERS: [string, string][] = [["toss", "토스증권"], ["kis", "한국투자"], ["kiwoom", "키움"], ["upbit", "업비트"], ["bank", "은행"], ["manual", "기타"]];
 const KINDS: [string, string][] = [["buy", "매수"], ["sell", "매도"], ["dividend", "배당"], ["interest", "이자"], ["price", "평가가 갱신"]];
@@ -107,6 +107,7 @@ function Accounts({ accounts, onChange, onError }: { accounts: Account[]; onChan
         </select>
         <button disabled={!name.trim()}>계좌 추가</button>
       </form>
+      {type === "krx_gold" && <p className="hint">KRX 금현물 계좌: 금만 사고파는 증권사 전용 계좌. 수량은 g, 시세는 KRX 금시장 종가. 다른 증권사로 옮기거나 ISA, 연금 계좌에 넣을 수 없음 (<a href="/learn/krx-gold">자세히</a>)</p>}
     </div>
   );
 }

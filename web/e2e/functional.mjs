@@ -94,11 +94,18 @@ async function run() {
     check("연봉을 바꾸면 환급도 변경", (await p.textContent(".calc-big")).includes("79"), await p.textContent(".calc-big"));
     await p.waitForSelector(".sim-out", { timeout: 120000 }); await shot("01_intro");
     await p.click("text=비율을 바꿔 매달 모았다면 계산해 보기"); await p.waitForURL(/try/); await p.waitForSelector(".sim-out", { timeout: 120000 });
-    check("섞은 자산 4개 결과", await p.locator(".sim table tbody tr").count() === 4); const was = await p.textContent(".sim .home-total");
+    const mixRows = await p.waitForFunction(() => document.querySelectorAll(".sim table tbody tr").length === 4, null, { timeout: 30000 }).then(() => 4, async () => p.locator(".sim table tbody tr").count()); check("섞은 자산 4개 결과", mixRows === 4, `${mixRows}줄`); const was = await p.textContent(".sim .home-total");
     await p.click(".seg >> text=100만원"); await p.waitForFunction((b) => document.querySelector(".sim .home-total")?.textContent !== b, was, { timeout: 60000 }); check("금액을 바꾸면 결과 변경", true); await shot("02_try");
     await go("/learn"); await p.waitForSelector(".learn-list details"); await p.click("summary:has-text('연금저축')"); check("설명에 올해 한도", (await p.locator("#pension").textContent()).includes("600만원")); await shot("02_learn");
     await p.click(".rb-map button[aria-label='연봉 5,500만~7,000만']"); const say = await p.textContent(".rb-say"); check("연봉 구간을 누르면 계좌 기준 변경", say.includes("119만원") && say.includes("200만원") && say.includes("75만원"), say);
     check("확인 안 된 기준은 확인 중", await p.locator(".rb-pending").count() === 1);
+    await p.click(".learn-concepts >> text=KRX 금현물"); await p.waitForURL(/learn\/krx-gold/); await p.waitForSelector(".gold .lp-table tbody tr");
+    check("금현물 개념: 여섯 칸", await p.locator(".lp-sec").count() === 4 && await p.locator(".lp-one").count() === 1 && await p.locator(".lp-src").count() === 1);
+    check("금 세후 비교 네 줄", await p.locator(".gold .lp-table tbody tr").count() === 4);
+    const g1 = await p.textContent(".gold .lp-say"); await p.locator(".gold .amount input").fill("50000000");
+    await p.waitForFunction((b) => document.querySelector(".gold .lp-say")?.textContent !== b, g1); check("금액을 바꾸면 금 비교 변경", true);
+    check("확인 못 한 금 기준은 확인 중", (await p.textContent(".gold")).includes("확인 중") && await p.locator(".lp-pending").count() === 1);
+    check("권유 문구 없음", !/사세요|파세요|추천 종목/.test(await p.textContent(".lp"))); await shot("02_learn_gold");
   });
   await step("가입", async () => {
     await go("/signup");
@@ -110,7 +117,7 @@ async function run() {
   });
 
   // ---------- 빈 상태 ----------
-  for (const [u, t] of [["/portfolio", "계좌, 거래"], ["/tax", "절세"], ["/records", "기록"], ["/watch", "관심 종목"], ["/market", "시세 차트"], ["/valuation", "적정주가 확인"], ["/plan", "적립 계획"], ["/learn", "쉬운 설명"], ["/try", "매달 모았다면"], ["/forecast", "예측 검증"], ["/leaders", "주도주"], ["/account", "내 계정"]]) {
+  for (const [u, t] of [["/portfolio", "계좌, 거래"], ["/tax", "절세"], ["/records", "기록"], ["/watch", "관심 종목"], ["/market", "시세 차트"], ["/valuation", "적정주가 확인"], ["/plan", "적립 계획"], ["/learn", "배우기"], ["/try", "매달 모았다면"], ["/forecast", "예측 검증"], ["/leaders", "주도주"], ["/account", "내 계정"]]) {
     await step(`빈 상태 ${u}`, async () => {
       await go(u); await main().locator("h2").first().waitFor();
       check(`빈 상태 ${t}`, (await main().locator("h2").first().textContent()) === t && await main().locator(".error").count() === 0, await main().locator(".error").allTextContents().then(String));
@@ -198,6 +205,7 @@ async function run() {
     const t = await main().textContent(); check("해외 매도 반영", t.includes("2026-02-10"));
     const free = await p.locator(".pg tr", { hasText: "ISA 비과세" }).first().textContent(); check("ISA 국내 주식 이익은 한도 사용 0%", free.includes("0.0%"), free); await p.waitForTimeout(1500); await shot("06_tax");
     await go("/tax"); await p.waitForSelector("form.block"); check("내 정보 유지", (await p.locator("form.block input[type=number]").first().inputValue()) === "1990");
+    await p.waitForSelector(".gold .lp-table tbody tr"); check("절세 화면 금 비교 카드", await p.locator(".gold .lp-table tbody tr").count() === 4);
   });
 
   // ---------- 기록 ----------
@@ -246,7 +254,7 @@ async function run() {
   });
   await step("휴대폰 화면", async () => {
     const m = await ctx.newPage(); watchPage(m); await m.setViewportSize({ width: 390, height: 800 });
-    for (const u of ["/intro", "/try",  "/", "/portfolio", "/tax", "/records", "/watch", "/market", "/valuation", "/plan", "/learn", "/account", "/terms", "/privacy"]) {
+    for (const u of ["/intro", "/try",  "/", "/portfolio", "/tax", "/records", "/watch", "/market", "/valuation", "/plan", "/learn", "/learn/krx-gold", "/account", "/terms", "/privacy"]) {
       await m.goto(B + u); await m.waitForLoadState("networkidle", { timeout: 60000 }).catch(() => {});
       const over = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       check(`휴대폰 ${u} 가로 넘침 없음`, over <= 0, `${over}px`); await shot(`m_${u.slice(1) || "home"}`, m);

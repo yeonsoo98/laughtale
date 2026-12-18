@@ -91,6 +91,7 @@ ALIASES: list[tuple[str, str, str, str, tuple[str, ...]]] = [
     # 국내 인기 ETF
     (KR, "069500", "KODEX 200", "etf", ("코스피200",)), (KR, "360750", "TIGER 미국S&P500", "etf", ("s&p500",)),
     (KR, "133690", "TIGER 미국나스닥100", "etf", ("나스닥",)), (KR, "411060", "ACE KRX금현물", "gold", ("금",)),
+    ("datagokr", "1kg", "KRX 금현물 (1g)", "gold", ("금현물", "krx금", "금시장", "금")),
     (KR, "148070", "KOSEF 국고채10년", "etf", ("국채", "채권")),
 ]
 
