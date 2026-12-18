@@ -1,5 +1,12 @@
 # 로드맵
 
+## 연수님 할 일 (2026-12-18 기록)
+- [ ] 공공데이터포털 키: data.go.kr 에서 "금융위원회_일반상품시세정보" 활용 신청 후 `.env` 의 `LT_DATA_GO_KR_KEY` 에 입력 (KRX 금 시세, 금 종목 코드 확인용)
+- [ ] ECOS 키: ecos.bok.or.kr 에서 무료 키 발급 후 `LT_ECOS_API_KEY` 에 입력 (매매기준율, 국고채 금리)
+- [ ] (선택) AI 한 줄 코멘트: console.anthropic.com 에서 키 발급 후 `LT_ANTHROPIC_API_KEY` 에 입력. 없으면 그 칸만 숨김
+- [ ] (선택) 날짜 확인: NBER 경기 정점, 저점 날짜와 금통위 2026년 9월 이후, 2027년 일정을 브라우저로 확인해 알려 주기 (확인되면 "확인 중" 해제)
+- [ ] 구글 로그인 질문 2개 답하기: 이미 가입된 이메일과 계정 연결 방식 / 외부 접속을 localhost 먼저 할지, 도메인과 Cloudflare Tunnel 로 할지
+
 ## 다음 (나중에 할 일)
 - [ ] 월가 고수에게 배우는 적립 투자 4페이지: 월적립 매수, ETF, 꾸준함, 복리. 쉬운 설명과 이번 달 적립 화면을 연결 (기획: [backlog/wallstreet-masters.md](backlog/wallstreet-masters.md))
 - [ ] 만화로 배우기: 자체 캐릭터 2명(모아, 잔고 선배), 4~8칸 초안 4편, 제작 방법과 비용, 저작권, 닮음 점검표. 끝 칸에서 학습 페이지로 연결 (기획: [backlog/comics.md](backlog/comics.md))
