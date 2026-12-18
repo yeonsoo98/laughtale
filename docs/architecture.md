@@ -77,4 +77,15 @@
 - 같은 틀 `components/LearnPage.tsx`: 한 줄 정의, 그림, 내 돈과는, 숫자로 보기(바꿔 볼 수 있음), 조심할 점, 출처와 기준일. 확인 못 한 항목은 "확인 중"
 - 계산은 서버 순수 함수 (`modules/tax/gold.py` 등), 화면용 공개 API 는 `api/routers/learn.py` (`/api/public/...`, 입력 저장 안 함)
 - 금 비교의 세율은 `rules/<연도>.yaml` 의 gold.krx (공식 확인), 수수료는 gold.fees (증권사마다 달라 예시값, verified: false)
+- 개념 묶음: 금 (krx-gold), 환율 (fx-effect, fx-hedge, kimchi-premium), 채권 (6쪽), 미국 금리 (us-rates, yield-spread), 레버리지 (5쪽)
+- `modules/macro/` (순수 계산, core 와 data 만 사용)
+  - premium.py: 김치프리미엄 (같은 시각 정렬: 업비트 일봉 = Coinbase UTC 0시 일봉), 로그인 + LT_PERSONAL_SOURCES 일 때만
+  - bond.py: 채권 가격, 듀레이션, 볼록성 / `modules/tax/irp.py`: IRP 위험자산 70% 판정 (시행규칙, 감독규정)
+  - rates.py: 장단기 금리차, 역전 구간, 경기침체 날짜 (NBER, verified: false 로 화면에 확인 중)
+  - leverage.py: 일별 L배 모의 = 지수 수익 x L - 보수 - (L-1) x 연준 3개월 금리, 실제 ETF 와 비교 / leverage_rules.yaml: 규제 원문 링크
+- 오늘의 거시경제 (`/learn` 맨 위, 무료)
+  - 카드 하루 한 장을 DB `macro_cards` 에 저장 (마이그레이션 0012). 스케줄러 화~토 07:30 다시 만들고, 없으면 첫 요청 때 만듦
+  - daily.py: 지표별 최근 값, 전 거래일 대비, '크게' 기준, 숫자로만 쓴 한 줄, 관련 개념 링크 / schedule.yaml: FOMC, 금통위 (원문 확인한 날짜만)
+  - 헤드라인은 `data/news.py` 에서 제목과 링크만 (연준 보도자료, 공공 저작물). 기사 본문은 가져오지 않음
+  - comment.py: Claude API (claude-opus-5-5, effort low) 에 지표 숫자만 보내 한 줄. LT_ANTHROPIC_API_KEY 가 없으면 만들지 않고 화면에서 칸을 숨김. 화면에 'AI 가 숫자만 보고 쓴 문장' 표시
 

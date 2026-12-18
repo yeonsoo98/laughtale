@@ -230,3 +230,16 @@ class SavingDeposit(TimestampMixin, Base):
     month: Mapped[str] = mapped_column(String(7))  # 2026-12
     bucket: Mapped[str] = mapped_column(String(20))  # pension_savings, isa, irp, general
     amount: Mapped[float] = mapped_column(Float)  # 원
+
+
+class MacroCard(TimestampMixin, Base):
+    """오늘의 거시경제 카드 (하루 한 장, 모든 사용자 공통). data: 지표 값과 출처, comment: AI 한 줄 (키가 없으면 비움)."""
+
+    __tablename__ = "macro_cards"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, unique=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    comment_model: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))  # 다시 만든 시각

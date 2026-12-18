@@ -317,3 +317,12 @@ def leverage_zigzag(days: int = 20, move: float = 0.03, lev: float = 3):
         raise HTTPException(422, "범위를 벗어남")
     return zigzag(days, move, lev)
 
+
+# ---------- 오늘의 거시경제 ----------
+@public.get("/macro/today")
+def macro_today(db: SessionDep):
+    """오늘 카드 (없으면 만들어 저장). 화면은 KST 날짜 기준."""
+    from laughtale.modules.macro.service import make_card
+    card = make_card(db, datetime.now(KST).date())
+    return card.data | {"comment": card.comment, "comment_model": card.comment_model,
+                        "made_at": card.updated_at.isoformat() if card.updated_at else None}

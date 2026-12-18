@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     # 외부 API 키 (무료 발급, 없으면 해당 기능만 비활성)
     ecos_api_key: str | None = None  # 한국은행 ECOS (국고채 금리, 매매기준율). ecos.bok.or.kr 무료 발급
     data_go_kr_key: str | None = None  # 공공데이터포털 (KRX 금 시세). data.go.kr 무료 발급, 일반 인증키(Decoding)
+    anthropic_api_key: str | None = None  # 오늘의 거시경제 AI 한 줄 (숫자만 보냄). 없으면 그 칸을 숨김
     dart_api_key: str | None = None  # 국내 재무 (opendart.fss.or.kr 무료 발급). 없으면 Yahoo 재무로 대체
     # SEC EDGAR 는 요청자 표시(User-Agent)를 요구. 공개 서버로 쓸 때는 연락 가능한 값으로 .env 에 지정
     sec_user_agent: str = "laughtale-research/0.1 (personal research tool)"

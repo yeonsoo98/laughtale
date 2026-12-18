@@ -1,0 +1,13 @@
+# 다가오는 일정 (오늘의 거시경제 카드). 원문 확인한 것만 verified: true. 확인일 2026-12-18
+fomc:  # 연준 FOMC 회의 (둘째 날 오후 2시, 미국 동부 시각 발표 = 한국 다음 날 새벽)
+  verified: true
+  source: {name: "연준 FOMC 일정", url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"}
+  note: "각 회의 날짜는 바로 앞 회의에서 확정되기 전까지 잠정"
+  dates: [2026-01-28, 2026-03-18, 2026-04-29, 2026-06-17, 2026-07-29, 2026-09-16, 2026-10-28, 2026-12-09,
+          2027-01-27, 2027-03-17, 2027-04-28, 2027-06-09, 2027-07-28, 2027-09-15, 2027-10-27, 2027-11-17]
+bok:  # 한국은행 금융통화위원회 통화정책방향 결정
+  verified: true
+  source: {name: "한국은행 통화정책방향 결정 회의 일정", url: "https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?mtgSe=A&menuNo=200755"}
+  note: "2026년 9월 이후와 2027년 일정은 아직 원문으로 확인하지 못함 (TODO)"
+  pending: "2026년 9월 이후 일정 확인 중"
+  dates: [2026-01-15, 2026-02-26, 2026-04-10, 2026-05-28, 2026-07-16, 2026-08-27]

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { MacroToday } from "../components/MacroToday";
 import { RuleBoard } from "../components/RuleBoard";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -61,6 +62,8 @@ export default function Learn() {
       <h2>배우기</h2>
       <p className="muted">내 연봉 기준으로 계좌 세 가지를 비교하고, 궁금한 개념은 한 쪽씩 읽어 보기</p>
       {error && <div className="error">{error}</div>}
+      <h3 className="learn-group" id="macro">오늘의 거시경제</h3>
+      <MacroToday />
       <h3 className="learn-group">계좌 기준 한눈에</h3>
       <div className="card" style={{ padding: "26px 28px" }}><RuleBoard cta={<Link className="btn" to={user ? "/plan" : "/signup"}>내 계획 세우기</Link>} /></div>
       {!n && !error && <div className="skel" style={{ height: 480, marginTop: 18 }} />}

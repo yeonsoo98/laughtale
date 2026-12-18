@@ -98,7 +98,7 @@ async function run() {
     await p.click(".seg >> text=100만원"); await p.waitForFunction((b) => document.querySelector(".sim .home-total")?.textContent !== b, was, { timeout: 60000 }); check("금액을 바꾸면 결과 변경", true); await shot("02_try");
     await go("/learn"); await p.waitForSelector(".learn-list details"); await p.click("summary:has-text('연금저축')"); check("설명에 올해 한도", (await p.locator("#pension").textContent()).includes("600만원")); await shot("02_learn");
     await p.click(".rb-map button[aria-label='연봉 5,500만~7,000만']"); const say = await p.textContent(".rb-say"); check("연봉 구간을 누르면 계좌 기준 변경", say.includes("119만원") && say.includes("200만원") && say.includes("75만원"), say);
-    check("계좌 기준표는 모두 공식 원문 확인 (IRP 70% 포함)", await p.locator(".rb-pending").count() === 0);
+    check("계좌 기준표는 모두 공식 원문 확인 (IRP 70% 포함)", await p.locator(".rb").count() === 1 && await p.locator(".rb .rb-pending").count() === 0);
     await p.click(".learn-concepts >> text=KRX 금현물"); await p.waitForURL(/learn\/krx-gold/); await p.waitForSelector(".gold .lp-table tbody tr");
     check("금현물 개념: 여섯 칸", await p.locator(".lp-sec").count() === 4 && await p.locator(".lp-one").count() === 1 && await p.locator(".lp-src").count() === 1);
     check("금 세후 비교 네 줄", await p.locator(".gold .lp-table tbody tr").count() === 4);
@@ -129,6 +129,12 @@ async function run() {
     check("실제 역사: 2022년 3배 큰 손실, 실제 ETF 와 비교", (await p.textContent(".lp-table tr.on")).includes("-3") && (await p.textContent(".lp-table")).includes("TQQQ"));
     await p.click(".seg >> text=닷컴 붕괴 2000"); await p.waitForFunction(() => document.querySelector(".lp-table th")?.textContent?.startsWith("2000"), null, { timeout: 120000 });
     check("구간을 바꾸면 다시 계산 (닷컴: 3배 거의 전부 잃음)", (await p.textContent(".lp-table tr.on")).includes("-100%")); await shot("02_learn_leverage");
+    await go("/learn"); await p.waitForSelector(".macro-table tbody tr", { timeout: 180000 });
+    const mt = await p.textContent(".macro");
+    check("오늘의 거시경제: 지표 3개 이상, 한 줄, 기준 시각과 출처", await p.locator(".macro-table tbody tr").count() >= 3 && await p.locator(".macro-lines li").count() >= 1 && mt.includes("기준. 출처:"), mt.slice(0, 200));
+    check("오늘의 거시경제: AI 키가 없으면 AI 칸 숨김, 권유 문구 없음", await p.locator(".macro-ai").count() === 0 && !/사세요|파세요|매수하|매도하/.test(mt));
+    check("오늘의 거시경제: 일정은 원문 링크 또는 확인 중", await p.locator(".macro-sub li a, .macro-sub li .rb-pending").count() >= 1);
+    await shot("02_learn_macro");
     await go("/learn/leverage-rules"); await p.waitForSelector(".lev-rules tr"); check("레버리지 규제: 원문 링크와 확인 중", await p.locator(".lev-rules tr").count() >= 6 && await p.locator(".lev-rules .rb-pending").count() >= 1);
   });
   await step("가입", async () => {

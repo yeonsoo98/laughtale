@@ -1,6 +1,7 @@
 """정기 작업. `laughtale scheduler` 로 실행.
 
 - 시세: 장 마감 후 보유 종목(거래가 있는 종목), 관심 종목, 그 통화의 원화 환율을 미리 받아 둠
+- 오늘의 거시경제: 화~토 07:30 카드 한 장 (DB macro_cards)
 - 백업: 매일 새벽 DB 백업 (LT_BACKUP_DIR)
 """
 
@@ -51,11 +52,22 @@ def daily_backup() -> None:
         log.exception("백업 실패")
 
 
+def macro_card() -> None:
+    """오늘의 거시경제 카드 (미국장 마감 뒤 07:30)."""
+    from laughtale.modules.macro.service import make_card
+    try:
+        with SessionLocal() as db:
+            make_card(db, date.today(), refresh=True)
+    except Exception:
+        log.exception("오늘의 거시경제 카드 실패")
+
+
 def run() -> None:
     init_db()
     sched = BlockingScheduler(timezone="Asia/Seoul")
     sched.add_job(refresh_prices, "cron", day_of_week="tue-sat", hour=7, minute=0)  # 미국장 마감 후
     sched.add_job(refresh_prices, "cron", day_of_week="mon-fri", hour=16, minute=0)  # 국내장 마감 후
+    sched.add_job(macro_card, "cron", day_of_week="tue-sat", hour=7, minute=30)  # 시세 갱신 뒤
     sched.add_job(daily_backup, "cron", hour=3, minute=30)
     log.info("scheduler 시작")
     sched.start()
