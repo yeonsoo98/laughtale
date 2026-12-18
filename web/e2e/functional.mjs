@@ -119,6 +119,10 @@ async function run() {
     await go("/learn/rates-read"); await p.waitForSelector(".sc svg path", { timeout: 90000 }); check("국채 금리 그래프와 출처", (await p.textContent(".lp")).includes("H.15"));
     check("키 없는 국고채는 이유 표시", (await p.textContent(".lp")).includes("ECOS 키")); await shot("02_learn_rates");
     await go("/learn/irp-bond"); await p.waitForSelector(".lp-split"); check("IRP 규칙: 로그인 전 안내", (await p.textContent(".lp")).includes("로그인하면"));
+    await go("/learn/us-rates"); await p.waitForSelector(".lp-table tbody tr", { timeout: 90000 }); check("미국 금리: 만기 네 줄, 지금과 1년 전", await p.locator(".lp-table tbody tr").count() === 4);
+    await go("/learn/yield-spread"); await p.waitForSelector(".sc svg rect", { timeout: 90000 });
+    check("금리차: 침체 기간 회색 띠와 역전 표", await p.locator(".sc svg rect").count() >= 5 && (await p.textContent(".lp")).includes("2022-07"));
+    check("침체 날짜는 원문 확인 전 확인 중", (await p.textContent(".lp")).includes("확인 중")); await shot("02_learn_spread");
   });
   await step("가입", async () => {
     await go("/signup");
@@ -271,7 +275,7 @@ async function run() {
   });
   await step("휴대폰 화면", async () => {
     const m = await ctx.newPage(); watchPage(m); await m.setViewportSize({ width: 390, height: 800 });
-    for (const u of ["/intro", "/try",  "/", "/portfolio", "/tax", "/records", "/watch", "/market", "/valuation", "/plan", "/learn", "/learn/krx-gold", "/learn/fx-effect", "/learn/kimchi-premium", "/learn/duration", "/learn/bond-etf", "/learn/irp-bond", "/account", "/terms", "/privacy"]) {
+    for (const u of ["/intro", "/try",  "/", "/portfolio", "/tax", "/records", "/watch", "/market", "/valuation", "/plan", "/learn", "/learn/krx-gold", "/learn/fx-effect", "/learn/kimchi-premium", "/learn/duration", "/learn/bond-etf", "/learn/irp-bond", "/learn/yield-spread", "/account", "/terms", "/privacy"]) {
       await m.goto(B + u); await m.waitForLoadState("networkidle", { timeout: 60000 }).catch(() => {});
       const over = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       check(`휴대폰 ${u} 가로 넘침 없음`, over <= 0, `${over}px`); await shot(`m_${u.slice(1) || "home"}`, m);

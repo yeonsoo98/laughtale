@@ -13,6 +13,8 @@ export const CONCEPTS: Concept[] = [
   { id: "bond-etf", group: "채권", title: "채권 ETF 고르기", one: "만기가 길수록 더 크게 흔들림: 2022년 장기채 -31%", related: ["ust10y"] },
   { id: "rates-read", group: "채권", title: "국채 금리 읽기", one: "3년, 10년 국채 금리가 뜻하는 것과 보는 곳", related: ["ktb10y", "ust10y", "ust2y"] },
   { id: "irp-bond", group: "채권", title: "IRP 70% 규칙과 채권", one: "IRP 는 위험자산을 70%까지, 나머지 30%는 안전자산으로", related: [] },
+  { id: "us-rates", group: "미국 금리", title: "미국 금리 3개월, 2년, 10년", one: "만기마다 다른 미국 국채 금리가 무엇을 반영하는지", related: ["ust2y", "ust10y"] },
+  { id: "yield-spread", group: "미국 금리", title: "장단기 금리차와 역전", one: "10년 금리가 2년 금리보다 낮아지는 일과 경기침체의 관계", related: ["spread"] },
 ];
 
 export const GROUPS = [...new Set(CONCEPTS.map((c) => c.group))];

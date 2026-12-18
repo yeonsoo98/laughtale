@@ -18,6 +18,14 @@ from laughtale.data.registry import get_provider
 from laughtale.modules.macro.bond import approx_change, durations
 from laughtale.modules.macro.bond import price as bond_price
 from laughtale.modules.macro.premium import PAIRS, series, summary
+from laughtale.modules.macro.rates import (
+    NBER_URL,
+    RECESSIONS,
+    RECESSIONS_VERIFIED,
+    inversions,
+    months_to_recession,
+    spread,
+)
 from laughtale.modules.portfolio.allocation import allocation_class
 from laughtale.modules.portfolio.valuation import load_portfolio
 from laughtale.modules.tax.engine import is_verified, load_rules
@@ -211,3 +219,25 @@ def bond_etfs(db: SessionDep):
             for ix, r in rets.iterrows()]
     return {"names": {k.split(":")[1]: name_of(k) for k in BOND_ETFS}, "rows": rows, "asof": df.index[-1].date().isoformat(),
             "partial_year": end.year, "notes": notes}
+
+
+@public.get("/rates/spread")
+def rates_spread(db: SessionDep, years: int = 50):
+    """미국 10년 - 2년 금리차, 역전 구간, 경기침체 기간."""
+    years = max(2, min(years, 50))
+    start = date.today() - timedelta(days=365 * years + 7)
+    try:
+        long, short = ({b.date: b.close for b in get_bars(db, "fedboard", k, start)} for k in ("UST10Y", "UST2Y"))
+    except (DataProviderError, KeyError) as e:
+        raise HTTPException(503, f"금리를 받지 못함: {e}") from e
+    pts = [(d, v) for d, v in spread(long, short) if d >= start]
+    if not pts:
+        raise HTTPException(503, "금리 값 없음")
+    inv = [i | {"months_to_recession": months_to_recession(i["start"])} for i in inversions(pts)]
+    return {
+        "points": _thin([{"date": d.isoformat(), "value": v} for d, v in pts], years),
+        "last": {"date": pts[-1][0].isoformat(), "value": pts[-1][1], "long": long[pts[-1][0]], "short": short[pts[-1][0]]},
+        "inversions": [{k: (v.isoformat() if isinstance(v, date) else v) for k, v in i.items()} for i in inv],
+        "recessions": [{"from": f"{a}-01", "to": f"{b}-28"} for a, b in RECESSIONS],
+        "recessions_checked": RECESSIONS_VERIFIED, "recessions_source": NBER_URL, "source": "연준 H.15",
+    }
