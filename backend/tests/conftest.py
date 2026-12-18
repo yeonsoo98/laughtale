@@ -5,6 +5,9 @@ import tempfile
 _tmp = tempfile.mkdtemp()
 os.environ["LT_DATABASE_URL"] = f"sqlite:///{_tmp}/test.db"
 os.environ["LT_SECRET_KEY"] = "test-secret-key-0123456789-abcdefghij"
+# .env 에 실제 키가 있어도 테스트는 외부 호출 없이 (키가 필요한 provider 는 꺼짐)
+for _k in ("LT_ECOS_API_KEY", "LT_DATA_GO_KR_KEY", "LT_ANTHROPIC_API_KEY", "LT_DART_API_KEY"):
+    os.environ[_k] = ""
 
 import pytest
 from fastapi.testclient import TestClient

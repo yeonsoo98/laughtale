@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from laughtale.data.panel import to_base_currency  # noqa: F401  예전 경로 호환
 from laughtale.modules.backtest.strategies import CASH
 
 REBALANCE_MONTHS = {"none": None, "monthly": 1, "quarterly": 3, "semiannual": 6, "annual": 12}
@@ -130,18 +131,3 @@ def _clean(w: dict[str, float], cols: list[str]) -> dict[str, float]:
     if tot > 1.0 + 1e-9:
         out = {k: v / tot for k, v in out.items()}
     return out
-
-
-def to_base_currency(series: dict[str, pd.Series], currencies: dict[str, str], fx: pd.Series | None,
-                     base: str = "KRW") -> pd.DataFrame:
-    """종목별 가격(현지 통화) → 기준 통화 가격 표. fx: 원/달러 (USDKRW). 날짜는 합집합 후 직전 값 유지."""
-    idx = sorted(set().union(*[s.index for s in series.values()]))
-    panel = pd.DataFrame(dict(series.items())).reindex(idx).ffill()  # 휴장일은 직전 현지 가격, 환율은 그날 값
-    if fx is not None:
-        f = fx.reindex(fx.index.union(panel.index)).ffill().reindex(panel.index)
-        for k, ccy in currencies.items():
-            if base == "KRW" and ccy == "USD":
-                panel[k] = panel[k] * f
-            elif base == "USD" and ccy == "KRW":
-                panel[k] = panel[k] / f
-    return panel

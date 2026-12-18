@@ -29,7 +29,7 @@ backend/   Python 3.12, FastAPI
     core/       설정, 공통 타입
     db/         SQLAlchemy 모델 (PostgreSQL, 개발 시 SQLite)
     auth/       비밀번호 해시(argon2), 세션 토큰(JWT, httpOnly 쿠키)
-    data/       시세 provider (yahoo, krx, upbit, fred), 재무 (sec, dart, yahoo) + DB 캐시
+    data/       시세 provider (yahoo, krx, upbit, ecos, fedboard, datagokr, coinbase), 재무 (sec, dart, yahoo) + DB 캐시
     brokers/    증권사 계좌 연동 (toss, kis)
     modules/    portfolio, saving, tax, backtest(가격 표, 모의 체결), valuation, forecast, watch, leaders
     api/        HTTP API

@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from apscheduler.schedulers.blocking import BlockingScheduler
 from sqlalchemy import select
 
+from laughtale.data.fx import fx_source
 from laughtale.data.prices import get_bars
 from laughtale.db.base import SessionLocal, init_db
 from laughtale.db.models import Asset, Transaction, WatchItem
@@ -24,7 +25,7 @@ def targets(db) -> list[tuple[str, str]]:
     ids = set(db.scalars(select(Transaction.asset_id).distinct())) | set(db.scalars(select(WatchItem.asset_id)))
     assets = list(db.scalars(select(Asset).where(Asset.id.in_(ids or [0]))))
     out = {(a.provider, a.symbol) for a in assets if a.provider != MANUAL}
-    out |= {("yahoo", f"{a.currency}KRW=X") for a in assets if a.currency != "KRW"}
+    out |= {fx_source(a.currency) for a in assets if a.currency != "KRW"}
     return sorted(out)
 
 

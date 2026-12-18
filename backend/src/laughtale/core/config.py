@@ -36,7 +36,8 @@ class Settings(BaseSettings):
     enforce_plans: bool = False  # true 면 유료 기능을 이용권으로 제한 (billing/plans.py)
 
     # 외부 API 키 (무료 발급, 없으면 해당 기능만 비활성)
-    fred_api_key: str | None = None
+    ecos_api_key: str | None = None  # 한국은행 ECOS (국고채 금리, 매매기준율). ecos.bok.or.kr 무료 발급
+    data_go_kr_key: str | None = None  # 공공데이터포털 (KRX 금 시세). data.go.kr 무료 발급, 일반 인증키(Decoding)
     dart_api_key: str | None = None  # 국내 재무 (opendart.fss.or.kr 무료 발급). 없으면 Yahoo 재무로 대체
     # SEC EDGAR 는 요청자 표시(User-Agent)를 요구. 공개 서버로 쓸 때는 연락 가능한 값으로 .env 에 지정
     sec_user_agent: str = "laughtale-research/0.1 (personal research tool)"

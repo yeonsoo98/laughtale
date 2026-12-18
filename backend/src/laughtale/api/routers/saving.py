@@ -10,8 +10,8 @@ from sqlalchemy import select
 
 from laughtale.auth.deps import CurrentUser, SessionDep
 from laughtale.billing.plans import allowed, requires
+from laughtale.data.panel import load_panel
 from laughtale.db.models import Account, SavingDeposit, TaxProfile, Transaction
-from laughtale.modules.backtest.service import load_panel
 from laughtale.modules.saving.dca import simulate
 from laughtale.modules.saving.plan import BUCKETS, Plan, board, build, numbers
 from laughtale.modules.saving.progress import progress

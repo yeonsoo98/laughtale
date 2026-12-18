@@ -17,6 +17,8 @@ CASES = [
     ("yahoo", "KRW=X"),            # 원달러 환율
     ("krx", "005930"),             # 삼성전자
     ("krx", "411060"),             # ACE KRX금현물 ETF
+    ("fedboard", "UST10Y"),        # 미국 10년물 (연준 H.15)
+    ("coinbase", "BTC-USD"),       # 해외 비트코인
 ]
 
 

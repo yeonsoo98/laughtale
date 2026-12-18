@@ -107,7 +107,9 @@ copy .env.example .env    # 값 채우기 (아래 표)
 | LT_ENFORCE_PLANS | 선택 | true 면 유료 기능 제한. 공개 전까지 false |
 | LT_DART_API_KEY | 선택 | 국내 재무 (opendart.fss.or.kr 무료). 없으면 Yahoo 재무 4년치 |
 | LT_SEC_USER_AGENT | 선택 | SEC 요청자 표시. 비우면 기본값 |
-| LT_FRED_API_KEY, LT_KIS_*, LT_TOSS_* | 선택 | 금리 지표, 증권사 연동 |
+| LT_ECOS_API_KEY | 선택 (권장) | 기준 환율(매매기준율), 국고채 금리. 없으면 Yahoo 환율 |
+| LT_DATA_GO_KR_KEY | 선택 | KRX 금 시세 (금현물 계좌, 김치프리미엄) |
+| LT_KIS_*, LT_TOSS_* | 선택 | 증권사 연동 |
 
 개인 키, 실제 계좌번호는 개인 PC 의 `.env` 에만. 회사 노트북에는 두지 않음.
 

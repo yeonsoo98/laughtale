@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from laughtale.data.base import DataProviderError
+from laughtale.data.fx import fx_source
 from laughtale.data.prices import get_bars
 from laughtale.db.models import Account, Asset, Transaction
 from laughtale.modules.portfolio.history import History, portfolio_history
@@ -18,12 +19,12 @@ MANUAL = "manual"  # 시세 없는 자산 (예금, 장외채권, 펀드, 부동�
 
 
 def fx_to_krw(db: Session, currency: str, on: date | None = None) -> float | None:
-    """원 / 통화 1단위. KRW 는 1. Yahoo 의 USDKRW=X 형식."""
+    """원 / 통화 1단위. KRW 는 1. 원/달러는 매매기준율 (data/fx.py)."""
     if currency == "KRW":
         return 1.0
     end = on or date.today()
     try:
-        bars = get_bars(db, "yahoo", f"{currency}KRW=X", end - timedelta(days=10), end)
+        bars = get_bars(db, *fx_source(currency), end - timedelta(days=10), end)
     except DataProviderError:
         log.warning("환율 조회 실패 %s", currency)
         return None
@@ -91,5 +92,5 @@ def load_history(db: Session, user_id: int) -> History | None:
     start = min(t.trade_date for t in txs) - timedelta(days=10)  # 첫 거래일 직전 종가까지
     assets = {a.id: a for a in db.scalars(select(Asset).where(Asset.id.in_({t.asset_id for t in txs})))}
     closes = {aid: _closes(db, a.provider, a.symbol, start) for aid, a in assets.items() if a.provider != MANUAL}
-    fx = {c: _closes(db, "yahoo", f"{c}KRW=X", start) for c in {a.currency for a in assets.values()} - {"KRW"}}
+    fx = {c: _closes(db, *fx_source(c), start) for c in {a.currency for a in assets.values()} - {"KRW"}}
     return portfolio_history(txs, {aid: a.currency for aid, a in assets.items()}, closes, fx)

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from laughtale.data.fundamentals.base import Fundamentals
 from laughtale.data.fundamentals.service import get_fundamentals
+from laughtale.data.fx import fx_source
 from laughtale.data.prices import get_bars
 from laughtale.data.providers.yahoo import YahooProvider
 from laughtale.db.models import Asset
@@ -90,7 +91,7 @@ def analyze(db: Session, key: str, a: Assumptions | None = None, today: date | N
     if pccy != f.currency:
         if {pccy, f.currency} != {"USD", "KRW"}:
             raise ValueError(f"재무 통화({f.currency})와 주가 통화({pccy})가 달라 계산 불가")
-        rate = get_bars(db, "yahoo", "USDKRW=X", today - timedelta(days=10), today)[-1].close
+        rate = get_bars(db, *fx_source("USD"), today - timedelta(days=10), today)[-1].close
         fx = rate if f.currency == "USD" else 1 / rate
         notes.append(f"재무 {f.currency} → 주가 {pccy} 현재 환율 {rate:,.1f} 로 환산")
     price, price_date = bars[-1].close, bars[-1].date
