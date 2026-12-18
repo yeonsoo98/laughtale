@@ -17,6 +17,8 @@ from laughtale.data.providers.datagokr import GOLD
 from laughtale.data.registry import get_provider
 from laughtale.modules.macro.bond import approx_change, durations
 from laughtale.modules.macro.bond import price as bond_price
+from laughtale.modules.macro.leverage import drawdown, naive, simulate, zigzag
+from laughtale.modules.macro.leverage import load_rules as load_leverage_rules
 from laughtale.modules.macro.premium import PAIRS, series, summary
 from laughtale.modules.macro.rates import (
     NBER_URL,
@@ -241,3 +243,77 @@ def rates_spread(db: SessionDep, years: int = 50):
         "recessions": [{"from": f"{a}-01", "to": f"{b}-28"} for a, b in RECESSIONS],
         "recessions_checked": RECESSIONS_VERIFIED, "recessions_source": NBER_URL, "source": "연준 H.15",
     }
+
+
+# ---------- 레버리지 ----------
+LEV_PERIODS = {  # 실제 역사 구간
+    "dotcom": ("2000-03-01", "2003-12-31", "닷컴 붕괴 2000~2003"),
+    "gfc": ("2007-10-01", "2010-12-31", "금융위기 2007~2010"),
+    "covid": ("2020-01-01", "2021-12-31", "코로나 2020~2021"),
+    "hike": ("2021-11-01", "2023-12-31", "금리 인상 2022"),
+    "recent": (None, None, "최근 10년"),
+}
+LEV_FEE = 0.009  # 1년 보수 가정 (미국 3배 나스닥 ETF 수준)
+
+
+@public.get("/leverage/sim")
+def leverage_sim(db: SessionDep, period: str = "recent"):
+    """나스닥100 지수 실제 하루 수익률로 2배, 3배를 매일 복리 계산. 빌린 돈 이자는 그날 미국 3개월 국채 금리.
+    같은 기간 실제 3배 ETF(TQQQ, 2010-02 상장) 가격도 함께 (계산이 맞는지 비교)."""
+    if period not in LEV_PERIODS:
+        raise HTTPException(422, f"구간: {', '.join(LEV_PERIODS)}")
+    a, b, label = LEV_PERIODS[period]
+    end = date.fromisoformat(b) if b else date.today()
+    start = date.fromisoformat(a) if a else end - timedelta(days=3652)
+    try:
+        idx = [x for x in get_bars(db, "yahoo", "^NDX", start - timedelta(days=7), end) if x.date <= end]
+        rate = {x.date: x.close / 100 for x in get_bars(db, "fedboard", "UST3M", start - timedelta(days=14), end)}
+    except (DataProviderError, KeyError) as e:
+        raise HTTPException(503, f"시세를 받지 못함: {e}") from e
+    idx = [x for x in idx if x.close > 0]
+    first = next((i for i, x in enumerate(idx) if x.date >= start), None)
+    if first is None or first == 0 or len(idx) - first < 20:
+        raise HTTPException(503, "지수 값이 부족함")
+    days = idx[first:]
+    rets = [days[i].close / (idx[first + i - 1].close) - 1 for i in range(len(days))]
+    last_rate, rs = 0.0, []
+    for x in days:
+        last_rate = rate.get(x.date, last_rate)
+        rs.append(last_rate)
+    base = [x.close / idx[first - 1].close for x in days]
+    two, three = simulate(rets, 2, LEV_FEE, rs), simulate(rets, 3, LEV_FEE, rs)
+    actual = None
+    if days[0].date >= date(2010, 3, 1):
+        try:
+            tq, _ = load_panel(db, ["yahoo:TQQQ"], days[0].date - timedelta(days=7), end, "USD")
+            s = tq["yahoo:TQQQ"].dropna()
+            s = s[s.index <= pd.Timestamp(end)]
+            ref = s[s.index < pd.Timestamp(days[0].date)]
+            if len(ref):
+                actual = {d.date().isoformat(): float(v / ref.iloc[-1]) for d, v in s[s.index >= pd.Timestamp(days[0].date)].items()}
+        except ValueError:
+            actual = None
+    pts = lambda vals: _thin([{"date": x.date.isoformat(), "value": v} for x, v in zip(days, vals, strict=True)], 4)
+    total = base[-1] - 1
+    return {
+        "period": period, "label": label, "from": days[0].date.isoformat(), "to": days[-1].date.isoformat(), "fee": LEV_FEE,
+        "index": pts(base), "x2": pts(two), "x3": pts(three),
+        "actual": _thin([{"date": k, "value": v} for k, v in actual.items()], 4) if actual else None,
+        "summary": {"index": total, "x2": two[-1] - 1, "x3": three[-1] - 1, "naive3": naive(total, 3),
+                    "dd_index": drawdown(base), "dd_x3": drawdown(three),
+                    "actual3": (list(actual.values())[-1] - 1) if actual else None},
+        "sources": "나스닥100 지수 (Yahoo, 개인 확인용), 미국 3개월 국채 금리 (연준 H.15)",
+    }
+
+
+@public.get("/leverage/rules")
+def leverage_rules():
+    return load_leverage_rules()
+
+
+@public.get("/leverage/zigzag")
+def leverage_zigzag(days: int = 20, move: float = 0.03, lev: float = 3):
+    if not (2 <= days <= 500 and 0 < move <= 0.2 and -3 <= lev <= 3 and lev != 0):
+        raise HTTPException(422, "범위를 벗어남")
+    return zigzag(days, move, lev)
+

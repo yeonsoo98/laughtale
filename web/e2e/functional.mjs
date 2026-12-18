@@ -123,6 +123,13 @@ async function run() {
     await go("/learn/yield-spread"); await p.waitForSelector(".sc svg rect", { timeout: 90000 });
     check("금리차: 침체 기간 회색 띠와 역전 표", await p.locator(".sc svg rect").count() >= 5 && (await p.textContent(".lp")).includes("2022-07"));
     check("침체 날짜는 원문 확인 전 확인 중", (await p.textContent(".lp")).includes("확인 중")); await shot("02_learn_spread");
+    await go("/learn/vol-drag"); await p.waitForSelector(".lp-split"); const vd = await p.textContent(".lp-split");
+    check("변동성 끌림: 3배 실제가 기대보다 나쁨", /실제3배[-−]\d+%/.test(vd.replace(/\s/g, "")), vd);
+    await go("/learn/leverage-history"); await p.waitForSelector(".lp-table tr.on", { timeout: 120000 });
+    check("실제 역사: 2022년 3배 큰 손실, 실제 ETF 와 비교", (await p.textContent(".lp-table tr.on")).includes("-3") && (await p.textContent(".lp-table")).includes("TQQQ"));
+    await p.click(".seg >> text=닷컴 붕괴 2000"); await p.waitForFunction(() => document.querySelector(".lp-table th")?.textContent?.startsWith("2000"), null, { timeout: 120000 });
+    check("구간을 바꾸면 다시 계산 (닷컴: 3배 거의 전부 잃음)", (await p.textContent(".lp-table tr.on")).includes("-100%")); await shot("02_learn_leverage");
+    await go("/learn/leverage-rules"); await p.waitForSelector(".lev-rules tr"); check("레버리지 규제: 원문 링크와 확인 중", await p.locator(".lev-rules tr").count() >= 6 && await p.locator(".lev-rules .rb-pending").count() >= 1);
   });
   await step("가입", async () => {
     await go("/signup");
@@ -275,7 +282,7 @@ async function run() {
   });
   await step("휴대폰 화면", async () => {
     const m = await ctx.newPage(); watchPage(m); await m.setViewportSize({ width: 390, height: 800 });
-    for (const u of ["/intro", "/try",  "/", "/portfolio", "/tax", "/records", "/watch", "/market", "/valuation", "/plan", "/learn", "/learn/krx-gold", "/learn/fx-effect", "/learn/kimchi-premium", "/learn/duration", "/learn/bond-etf", "/learn/irp-bond", "/learn/yield-spread", "/account", "/terms", "/privacy"]) {
+    for (const u of ["/intro", "/try",  "/", "/portfolio", "/tax", "/records", "/watch", "/market", "/valuation", "/plan", "/learn", "/learn/krx-gold", "/learn/fx-effect", "/learn/kimchi-premium", "/learn/duration", "/learn/bond-etf", "/learn/irp-bond", "/learn/yield-spread", "/learn/leverage-history", "/learn/leverage-rules", "/account", "/terms", "/privacy"]) {
       await m.goto(B + u); await m.waitForLoadState("networkidle", { timeout: 60000 }).catch(() => {});
       const over = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       check(`휴대폰 ${u} 가로 넘침 없음`, over <= 0, `${over}px`); await shot(`m_${u.slice(1) || "home"}`, m);

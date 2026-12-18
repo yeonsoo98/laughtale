@@ -15,6 +15,11 @@ export const CONCEPTS: Concept[] = [
   { id: "irp-bond", group: "채권", title: "IRP 70% 규칙과 채권", one: "IRP 는 위험자산을 70%까지, 나머지 30%는 안전자산으로", related: [] },
   { id: "us-rates", group: "미국 금리", title: "미국 금리 3개월, 2년, 10년", one: "만기마다 다른 미국 국채 금리가 무엇을 반영하는지", related: ["ust2y", "ust10y"] },
   { id: "yield-spread", group: "미국 금리", title: "장단기 금리차와 역전", one: "10년 금리가 2년 금리보다 낮아지는 일과 경기침체의 관계", related: ["spread"] },
+  { id: "leverage-etf", group: "레버리지", title: "레버리지 ETF란", one: "하루 수익률의 2배, 3배를 따라가는 ETF", related: ["ndx"] },
+  { id: "vol-drag", group: "레버리지", title: "변동성 끌림", one: "오르내림만 반복해도 레버리지는 줄어드는 이유", related: ["ndx"] },
+  { id: "leverage-history", group: "레버리지", title: "실제 역사로 본 3배", one: "닷컴 붕괴, 금융위기, 2022년에 3배는 어떻게 됐나", related: ["ndx"] },
+  { id: "inverse-etf", group: "레버리지", title: "인버스 ETF", one: "떨어지면 버는 ETF 도 오래 들고 있으면 어긋남", related: ["ndx"] },
+  { id: "leverage-rules", group: "레버리지", title: "국내 레버리지 규제", one: "사전교육, 기본예탁금, 연금 계좌 제한", related: [] },
 ];
 
 export const GROUPS = [...new Set(CONCEPTS.map((c) => c.group))];
