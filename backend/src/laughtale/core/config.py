@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     mail_from: str | None = None
     enforce_plans: bool = False  # true 면 유료 기능을 이용권으로 제한 (billing/plans.py)
 
+    # 개인용 출처(업비트, Coinbase, Yahoo 1시간 봉)로만 만드는 화면 (김치프리미엄). 상업 이용이 안 되는 출처라 공개 배포 전 false
+    personal_sources: bool = True
+
     # 외부 API 키 (무료 발급, 없으면 해당 기능만 비활성)
     ecos_api_key: str | None = None  # 한국은행 ECOS (국고채 금리, 매매기준율). ecos.bok.or.kr 무료 발급
     data_go_kr_key: str | None = None  # 공공데이터포털 (KRX 금 시세). data.go.kr 무료 발급, 일반 인증키(Decoding)

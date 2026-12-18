@@ -6,6 +6,7 @@ symbol: UST2Y, UST10Y 등 (H.15 국채 만기별 수익률, 일별, 연 %).
 
 import csv
 import io
+import time
 from datetime import date
 
 import httpx
@@ -19,7 +20,8 @@ SERIES = {
     "UST3M": "RIFLGFCM03_N.B", "UST1Y": "RIFLGFCY01_N.B", "UST2Y": "RIFLGFCY02_N.B", "UST5Y": "RIFLGFCY05_N.B",
     "UST10Y": "RIFLGFCY10_N.B", "UST30Y": "RIFLGFCY30_N.B",
 }
-NAMES = {"UST2Y": "미국 국채 2년", "UST10Y": "미국 국채 10년", "UST3M": "미국 국채 3개월"}
+NAMES = {"UST3M": "미국 국채 3개월", "UST1Y": "미국 국채 1년", "UST2Y": "미국 국채 2년", "UST5Y": "미국 국채 5년",
+         "UST10Y": "미국 국채 10년", "UST30Y": "미국 국채 30년"}
 
 
 def parse(text: str, column: str) -> list[Bar]:
@@ -46,10 +48,17 @@ class FedBoardProvider(MarketDataProvider):
             raise DataProviderError(f"fedboard 지원 종목: {', '.join(SERIES)}")
         params = {"rel": "H15", "series": PACKAGE, "from": start.isoformat(), "to": end.isoformat(),
                   "filetype": "csv", "label": "include", "layout": "seriescolumn"}
-        try:
-            r = httpx.get(URL, params=params, timeout=60, headers={"User-Agent": "Mozilla/5.0"})
-        except httpx.HTTPError as e:
-            raise DataProviderError(f"fedboard {symbol}: {e}") from e
-        if r.status_code != 200 or not r.text:
-            raise DataProviderError(f"fedboard {symbol}: HTTP {r.status_code}")
+        r = None
+        for attempt in range(4):  # 연준 서버가 가끔 빈 응답(200, 0바이트)을 줌 → 잠깐 쉬고 다시
+            try:
+                r = httpx.get(URL, params=params, timeout=60, headers={"User-Agent": "Mozilla/5.0"})
+            except httpx.HTTPError as e:
+                if attempt == 3:
+                    raise DataProviderError(f"fedboard {symbol}: {e}") from e
+                continue
+            if r.status_code == 200 and r.text:
+                break
+            time.sleep(1.5 * (attempt + 1))
+        if r is None or r.status_code != 200 or not r.text:
+            raise DataProviderError(f"fedboard {symbol}: 빈 응답 (HTTP {r.status_code if r else '-'})")
         return [b for b in parse(r.text, SERIES[symbol]) if start <= b.date <= end]

@@ -33,7 +33,7 @@ function StartGuide() {
   );
 }
 
-type Hold = { name: string; account: string; class: string; value: number; weight: number; ret: number; pnl: number };
+type Hold = { name: string; account: string; class: string; value: number; weight: number; ret: number; pnl: number; fx?: number };
 
 function Share({ title, data }: { title: string; data: Record<string, any>[] }) {
   return (
@@ -69,7 +69,8 @@ function Dashboard({ page, month, actions }: { page: Page; month: ReactNode; act
           <div className="row-between"><h3>보유 종목</h3><Link to="/portfolio" className="muted">거래 입력</Link></div>
           <ul className="hold">{holds.map((h, i) => (
             <li key={i}><Mono name={h.name} /><span><b>{h.name}</b><small>{h.account}, {h.class}, 비중 {h.weight}%</small></span>
-              <span className="r"><b>{fmt(h.value, "won")}</b><small className={toneOf(h.pnl)}>{h.pnl > 0 ? "+" : ""}{fmt(h.pnl, "won")} ({fmt(h.ret, "signed_pct")})</small></span></li>
+              <span className="r"><b>{fmt(h.value, "won")}</b><small className={toneOf(h.pnl)}>{h.pnl > 0 ? "+" : ""}{fmt(h.pnl, "won")} ({fmt(h.ret, "signed_pct")})</small>
+                {h.fx ? <Link to="/learn/fx-effect" className="hold-fx">그중 환율 {h.fx > 0 ? "+" : ""}{wonCompact(h.fx)}</Link> : null}</span></li>
           ))}</ul>
         </section>
         <div>{page.charts.filter((c) => c.kind === "hbar").map((c) => <Share key={c.title} title={c.title} data={c.data} />)}

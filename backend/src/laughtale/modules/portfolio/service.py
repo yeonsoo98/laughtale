@@ -6,6 +6,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
+from laughtale.core.returns import split_fx
 from laughtale.db.models import Transaction
 
 EPS = 1e-12
@@ -76,6 +77,8 @@ class Holding:
     return_pct: float
     realized_krw: float
     dividends_krw: float
+    price_effect_krw: float = 0.0  # 원화 평가손익 중 가격이 움직여 생긴 몫
+    fx_effect_krw: float = 0.0  # 환율이 움직여 생긴 몫 (원화 자산은 0)
 
 
 def value_positions(positions: dict[tuple[int, int], Position], last_prices: dict[int, float],
@@ -86,12 +89,13 @@ def value_positions(positions: dict[tuple[int, int], Position], last_prices: dic
         last = last_prices.get(aid) or p.manual_price or p.avg_price
         fx = fx_now.get(aid) or p.last_fx
         value = p.quantity * last * fx if p.quantity > EPS else 0.0
+        price_fx, fx_fx = split_fx(p.quantity, p.cost, p.cost_krw, last, fx) if p.quantity > EPS else (0.0, 0.0)
         out.append(Holding(
             account_id=acc, asset_id=aid, quantity=p.quantity if p.quantity > EPS else 0.0,
             avg_price=p.avg_price, last_price=last, fx_now=fx, value_krw=value, cost_krw=p.cost_krw,
             pnl_krw=value - p.cost_krw,
             return_pct=(value / p.cost_krw - 1) * 100 if p.cost_krw > EPS else 0.0,
-            realized_krw=p.realized_krw, dividends_krw=p.dividends_krw,
+            realized_krw=p.realized_krw, dividends_krw=p.dividends_krw, price_effect_krw=price_fx, fx_effect_krw=fx_fx,
         ))
     return out
 

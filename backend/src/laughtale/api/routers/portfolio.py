@@ -23,7 +23,8 @@ def holdings(user: CurrentUser, db: SessionDep):
             "asset_id": a.id, "name": a.name, "symbol": a.symbol, "provider": a.provider,
             "asset_class": a.asset_class, "currency": a.currency,
             **{k: getattr(h, k) for k in ("quantity", "avg_price", "last_price", "fx_now", "value_krw",
-                                          "cost_krw", "pnl_krw", "return_pct", "realized_krw", "dividends_krw")},
+                                          "cost_krw", "pnl_krw", "return_pct", "realized_krw", "dividends_krw",
+                                          "price_effect_krw", "fx_effect_krw")},
         })
     return {"holdings": out, "missing_prices": v.missing_prices}
 

@@ -38,7 +38,7 @@ def create_app() -> FastAPI:
                   docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True,
                        allow_methods=["*"], allow_headers=["*"])
-    for r in (auth.router, auth.plans_router, saving.public, learn.public, saving.router, market.router, analysis.router, accounts.router,
+    for r in (auth.router, auth.plans_router, saving.public, learn.public, learn.router, saving.router, market.router, analysis.router, accounts.router,
               portfolio.router, records.router, watch.router):
         app.include_router(r, prefix="/api")
     # 이용권으로 나눌 수 있는 기능 (LT_ENFORCE_PLANS=true 일 때만 제한)

@@ -4,6 +4,7 @@
 """
 
 import logging
+import re
 from datetime import date, timedelta
 
 import yfinance as yf
@@ -13,6 +14,7 @@ from laughtale.data.base import DataProviderError, MarketDataProvider
 from laughtale.data.providers._frames import frame_to_bars
 
 log = logging.getLogger(__name__)
+AT_HOUR = re.compile(r"^(.+)@(\d{2})Z$")  # 'GC=F@06Z': 날마다 UTC 06시 가격
 
 
 class YahooProvider(MarketDataProvider):
@@ -23,6 +25,8 @@ class YahooProvider(MarketDataProvider):
     })
 
     def daily_bars(self, symbol: str, start: date, end: date) -> list[Bar]:
+        if m := AT_HOUR.match(symbol):
+            return self._hour_bars(m[1], int(m[2]), start, end)
         try:
             df = yf.Ticker(symbol).history(
                 start=start.isoformat(), end=(end + timedelta(days=1)).isoformat(),
@@ -31,6 +35,27 @@ class YahooProvider(MarketDataProvider):
         except Exception as e:  # yfinance 는 예외 타입이 자주 바뀜
             raise DataProviderError(f"yahoo {symbol}: {e}") from e
         return frame_to_bars(df)
+
+    def _hour_bars(self, symbol: str, hour_utc: int, start: date, end: date) -> list[Bar]:
+        """'GC=F@06Z' 같은 기호: 날마다 UTC 06시 정각 가격 (그 시간 1시간 봉의 시가) 하나를 일봉처럼.
+        서로 다른 시장 가격을 같은 시각으로 맞출 때 씀 (김치프리미엄). Yahoo 1시간 봉은 최근 약 2년만 있음."""
+        start = max(start, date.today() - timedelta(days=720))
+        if start > end:
+            return []
+        try:
+            df = yf.Ticker(symbol).history(start=start.isoformat(), end=(end + timedelta(days=1)).isoformat(),
+                                           interval="60m", auto_adjust=False)
+        except Exception as e:
+            raise DataProviderError(f"yahoo {symbol}@{hour_utc:02d}Z: {e}") from e
+        if df is None or df.empty:
+            return []
+        idx = df.index.tz_convert("UTC") if df.index.tz is not None else df.index.tz_localize("UTC")
+        out = []
+        for ts, row in zip(idx, df.itertuples(), strict=True):
+            if ts.hour == hour_utc and ts.minute == 0:
+                px = float(row.Open)
+                out.append(Bar(date=ts.date(), open=px, high=px, low=px, close=px, volume=0.0))
+        return out
 
     def search(self, query: str) -> list[Instrument]:
         try:

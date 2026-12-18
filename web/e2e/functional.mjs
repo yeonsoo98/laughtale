@@ -106,6 +106,12 @@ async function run() {
     await p.waitForFunction((b) => document.querySelector(".gold .lp-say")?.textContent !== b, g1); check("금액을 바꾸면 금 비교 변경", true);
     check("확인 못 한 금 기준은 확인 중", (await p.textContent(".gold")).includes("확인 중") && await p.locator(".lp-pending").count() === 1);
     check("권유 문구 없음", !/사세요|파세요|추천 종목/.test(await p.textContent(".lp"))); await shot("02_learn_gold");
+    await go("/learn"); await p.click(".learn-concepts >> text=환율과 해외 투자 수익"); await p.waitForURL(/learn\/fx-effect/); await p.waitForSelector(".fx-bar", { timeout: 90000 });
+    check("환율 개념: 기간별 실제 수익률 네 줄", await p.locator(".fx-bar").count() === 4);
+    const s1 = await p.textContent(".lp-split"); await p.locator(".lp-knob input[type=range]").nth(3).fill("1200"); await p.waitForFunction((b) => document.querySelector(".lp-split")?.textContent !== b, s1);
+    check("환율을 바꾸면 환율 몫 변경", (await p.textContent(".lp-split")).includes("-")); await shot("02_learn_fx");
+    await go("/learn/fx-hedge"); await p.waitForSelector(".lp-table tbody tr"); check("환헤지 개념: 기간별 표", await p.locator(".lp-table tbody tr").count() === 4);
+    await go("/learn/kimchi-premium"); await p.waitForSelector(".lp-split"); check("김치프리미엄: 로그인 전 공개 화면에는 시세 없음", (await p.textContent(".lp")).includes("로그인하면") && await p.locator(".sc").count() === 0);
   });
   await step("가입", async () => {
     await go("/signup");
@@ -195,6 +201,7 @@ async function run() {
     await go("/"); await p.waitForSelector(".home-total", { timeout: 120000 });
     const t = await p.textContent(".home"); check("홈에 이번 달 적립", await p.locator(".month").count() === 1); check("보유 종목 요약", ["삼성전자", "정기예금"].every((x) => t.includes(x)));
     await p.click("text=오늘 요약 기록"); await p.waitForSelector(".ok"); check("요약 저장", true); await shot("05_home");
+    check("한 장 요약에 환율 몫", await p.locator(".hold-fx").count() === 2 && (await main().textContent()).includes("환율"));
   });
 
   // ---------- 절세 ----------
@@ -206,6 +213,8 @@ async function run() {
     const free = await p.locator(".pg tr", { hasText: "ISA 비과세" }).first().textContent(); check("ISA 국내 주식 이익은 한도 사용 0%", free.includes("0.0%"), free); await p.waitForTimeout(1500); await shot("06_tax");
     await go("/tax"); await p.waitForSelector("form.block"); check("내 정보 유지", (await p.locator("form.block input[type=number]").first().inputValue()) === "1990");
     await p.waitForSelector(".gold .lp-table tbody tr"); check("절세 화면 금 비교 카드", await p.locator(".gold .lp-table tbody tr").count() === 4);
+    await go("/learn/kimchi-premium"); await p.waitForSelector(".kp-table tbody tr", { timeout: 90000 }); check("김치프리미엄: 로그인하면 코인, 금 세 줄", await p.locator(".kp-table tbody tr").count() === 3);
+    check("김치프리미엄 그래프와 출처", await p.locator(".sc svg path").count() >= 2 && (await p.textContent(".lp")).includes("개인 확인용")); await shot("06_kimchi");
   });
 
   // ---------- 기록 ----------
@@ -254,7 +263,7 @@ async function run() {
   });
   await step("휴대폰 화면", async () => {
     const m = await ctx.newPage(); watchPage(m); await m.setViewportSize({ width: 390, height: 800 });
-    for (const u of ["/intro", "/try",  "/", "/portfolio", "/tax", "/records", "/watch", "/market", "/valuation", "/plan", "/learn", "/learn/krx-gold", "/account", "/terms", "/privacy"]) {
+    for (const u of ["/intro", "/try",  "/", "/portfolio", "/tax", "/records", "/watch", "/market", "/valuation", "/plan", "/learn", "/learn/krx-gold", "/learn/fx-effect", "/learn/kimchi-premium", "/account", "/terms", "/privacy"]) {
       await m.goto(B + u); await m.waitForLoadState("networkidle", { timeout: 60000 }).catch(() => {});
       const over = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       check(`휴대폰 ${u} 가로 넘침 없음`, over <= 0, `${over}px`); await shot(`m_${u.slice(1) || "home"}`, m);
