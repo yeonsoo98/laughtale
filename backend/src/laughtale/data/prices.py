@@ -6,7 +6,7 @@
 
 import logging
 import time
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import OperationalError
@@ -78,8 +78,8 @@ def get_bars(db: Session, provider: str, symbol: str, start: date, end: date | N
         fetched = p.daily_bars(symbol, start, max(end, lo) if lo else end)
         if fetched:
             _head[(provider, symbol)] = (start, time.monotonic())
-    elif hi <= end and time.monotonic() - _recent.get((provider, symbol), -1e9) < TAIL_TTL:
-        fetched = []  # 5분 안에 이미 끝부분을 받음
+    elif hi <= end and hi >= date.today() - timedelta(days=7) and time.monotonic() - _recent.get((provider, symbol), -1e9) < TAIL_TTL:
+        fetched = []  # 5분 안에 이미 끝부분(최근)을 받음. 캐시 끝이 과거면 이 규칙 없이 이어 받음
     elif hi < end:
         # 마지막 캐시일부터 다시 받음 (그날이 장중 미완성 봉이었을 수 있음)
         fetched = p.daily_bars(symbol, hi, end)

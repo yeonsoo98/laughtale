@@ -116,3 +116,28 @@ def test_price_cache_does_not_commit_caller_session(monkeypatch):
         db.rollback()
     with SessionLocal() as db:
         assert db.query(User).filter_by(username="cache_iso").first() is None
+
+
+def test_price_cache_extends_old_window(monkeypatch):
+    """과거 구간을 받은 직후 더 뒤 과거 구간을 물어도 이어 받음 (최근 5분 규칙은 캐시 끝이 오늘 근처일 때만)."""
+    from datetime import timedelta
+
+    from laughtale.core.types import Bar
+    from laughtale.data import prices
+    from laughtale.db.base import SessionLocal, init_db
+
+    class Fake:
+        def daily_bars(self, symbol, start, end):
+            out, d = [], start
+            while d <= end:
+                out.append(Bar(date=d, open=1, high=1, low=1, close=1))
+                d += timedelta(days=1)
+            return out
+
+    monkeypatch.setattr(prices, "get_provider", lambda name: Fake())
+    init_db()
+    with SessionLocal() as db:
+        assert len(prices.get_bars(db, "fake", "OLD", date(2008, 1, 1), date(2008, 1, 10))) == 10
+        assert len(prices.get_bars(db, "fake", "OLD", date(2008, 1, 5), date(2008, 1, 20))) == 16  # 이어서 1월 20일까지
+        later = prices.get_bars(db, "fake", "OLD", date(2008, 1, 21), date(2008, 2, 1))
+        assert later and later[-1].date == date(2008, 2, 1)
